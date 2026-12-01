@@ -198,15 +198,30 @@ physical components before service efficiency is calculated.*
 
 ### Ontario medium-truck gasoline and diesel {#ldv-eff-8-medium-trucks-incumbents-mj-vkm}
 
+!!! warning "Lower energy per vehicle-km can mask lower freight payload"
+    NRCan CEUD groups Classes 2b–7 into one medium-truck class. The fetched data give
+    separate fuel consumption rates but leave the weight-class mix and payload
+    by fuel unresolved. U.S. truck survey data indicate that gasoline trucks
+    travel disproportionately in lighter weight classes. That mix can influence
+    Ontario's fleet averages. The figure uses **MJ/vehicle-km**. In 2023 CEUD
+    reports 18.85 L/100 km for gasoline and 18.48 for diesel. Fuel-specific
+    heating values convert those rates to 6.33 and 7.13 MJ/vehicle-km.
+    [Ontario CEUD transportation tables](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive/trends_tran_on.cfm)
+
+    CANOE assigns gasoline trucks 80% of the default medium-truck payload in
+    both annual service capacity and tonne-km per MJ. Annual utilization is
+    refitted to the same regional class demand. See the
+    [payload assumption and evidence](../assumptions.md#medium_truck_gasoline_payload).
+
 ![Ontario medium-truck gasoline and diesel consumption through historical and projected vintages](../assets/figures/ldv-eff-8-medium-trucks-incumbents-mj-vkm.svg)
 
 *Figure ldv-eff-8-medium-trucks-incumbents-mj-vkm. Ontario's gasoline medium
 trucks use less energy per vehicle-km in every plotted fleet year (2000–2023)
-and prepared vintage (evaluated through 2050). The 2023 NRCan CEUD fleet averages
-are 6.33 MJ/vehicle-km for gasoline and 7.13 for diesel. Solid lines show the
-fleet-year proxies. Dashed lines connect each fuel's stock-weighted anchor
-(a circle) to its new-vintage estimates using the same relative ATB diesel
-improvement. Diamonds mark the consumption underlying the prepared vintages.*
+and prepared vintage (evaluated through 2050). Dotted lines show the CEUD fleet
+observations. Filled diamonds on solid lines mark the prepared vintages. Dashed
+lines connect the stock-weighted anchors (triangles) to the first new-vintage
+estimates. The grey rule marks the base year. Both fuels use the relative ATB
+diesel improvement for projections.*
 
 ![Heavy-truck diesel consumption before load harmonization](../assets/figures/ldv-eff-6-heavy-trucks-diesel-mj-vkm.svg)
 
@@ -259,11 +274,11 @@ $$c=f(c_{CD,e}+c_{CD,f})+(1-f)c_{CS,f}.$$
     medium-truck remainder of 0.095833 PJ is retained as unresolved coverage.
 
 For class $\boldsymbol{c}$ and technology–vintage cohort $\boldsymbol{v}$, reference physical stock $\boldsymbol{N_{cv}}$,
-C2A $\boldsymbol{a_c}$, utilization $\boldsymbol{u_c}$,
+C2A $\boldsymbol{a_{cv}}$, utilization $\boldsymbol{u_c}$,
 uncalibrated efficiency $\boldsymbol{\eta^0_{cv}}$ and the emitted liquid-energy fraction
 $\boldsymbol{\lambda_{cv}}$, predicted comparable energy in PJ is
 
-$$E^0_c=\sum_v\frac{N_{cv}a_cu_c}{\eta^0_{cv}}\lambda_{cv},\qquad
+$$E^0_c=\sum_v\frac{N_{cv}a_{cv}u_c}{\eta^0_{cv}}\lambda_{cv},\qquad
 g_c=\frac{E^{CEUD,liquid}_c}{E^0_c},\qquad \eta^1_{cv}=\frac{\eta^0_{cv}}{g_c}.$$
 
 $\boldsymbol{N}$ is thousand surviving vehicles; $\boldsymbol{a}$ is billion service-km per thousand
@@ -294,14 +309,16 @@ fraction. All quantities use the same reference-year physical fleet and region.
 *Figure ceud-cal-1. Unadjusted and calibrated liquid energy share the left axis
 with the CEUD target. The striped target extension retains excluded propane and
 natural gas; unresolved coverage remains in the diagnostic audit. Markers on the right axis
-show the class consumption multipliers. Fitted closure establishes arithmetic
+show the class consumption multipliers. This figure uses the earlier shared
+medium-truck payload, as do the following calibration table and heatmaps.
+Fitted closure establishes arithmetic
 consistency under the same fleet and activity, not independent validation of
 consumption or the cause of the original mismatch.*
 
 <div class="keep-together" markdown="1">
 
-For the recorded Ontario 2025 fleet, with utilization matched to the backend's
-projected 2025 demand, the fitted factors are:
+For this recorded Ontario 2025 fleet, with utilization matched to projected
+2025 demand, the fitted factors are:
 
 | Class | Unadjusted comparable energy (PJ) | [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) gasoline/diesel target (PJ) | Consumption multiplier |
 | --- | ---: | ---: | ---: |

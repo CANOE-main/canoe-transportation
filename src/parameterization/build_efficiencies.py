@@ -35,6 +35,7 @@ from parameterization.road_efficiencies import (
 from parameterization.rating_composition import aggregate_empirical_ratings
 from parameterization.vehicle_reference import attach_catalogue_identities, load_vehicle_reference
 from parameterization.road_fleet_weights import MTO, aggregation_component, load_fleet_aggregation_evidence
+from parameterization.road_stocks_and_demands import road_payload_ratios
 from utils import (
     ConfigBundle,
     active_source_keys,
@@ -847,6 +848,8 @@ def prepare_efficiency_rows(
     observation_vintage = scenario.periods.existing_vintage(
         min(scenario.periods.base_year, rules["projection_reference_year"])
     )
+    c2a_path, payload_ratios = road_payload_ratios(bundle)
+    paths.append(c2a_path)
     evidence = RoadEfficiencyEvidence(
         ceud=provincial,
         loads=loads,
@@ -857,6 +860,7 @@ def prepare_efficiency_rows(
         base_year=scenario.periods.base_year,
         rules=rules,
         conversions=conversions,
+        payload_ratios=payload_ratios,
         projection_years=tuple(scenario.periods.historical_years(observation_vintage)),
         projection_reference_year=rules["projection_reference_year"],
         cohort_stock=annual_stock.merge(

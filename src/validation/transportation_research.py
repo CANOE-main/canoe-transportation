@@ -19,7 +19,7 @@ from parameterization.ceud_inputs import read_ceud_input
 from parameterization.road_lifetimes_survival import (
     derive_accepted_lifetime_frames, resolved_road_lifetime_rules,
 )
-from parameterization.road_stocks_and_demands import derive_road_annual_utilization
+from parameterization.road_stocks_and_demands import derive_road_annual_utilization, load_road_capacity_to_activity
 from utils import (
     ConfigBundle, file_sha256, load_config_bundle, load_harmonization_rules,
     resolve_artifact_path, resolve_configured_path, resolve_repo_path,
@@ -1264,15 +1264,13 @@ def reconstruct_comparison(result, bundle, rules) -> dict[str, pd.DataFrame]:
     demand = load_harmonization_rules(bundle, "road_stocks_and_demands")["demand"]
     stock = resolved_road_lifetime_rules(bundle)
     classes = set(frames["stock_activity_energy"].road_class)
-    detail = frames["fleet_cohort_accounting"]
-    c2a = detail.groupby("road_class").c2a
-    if c2a.nunique().ne(1).any():
-        raise ValueError("Backend class calibration unexpectedly uses multiple C2A factors")
+    _, _, class_defaults = load_road_capacity_to_activity(bundle)
     source_years = derive_road_annual_utilization(
         ceud, regions=bundle.scenario.geography.regions, years=years,
         activity_series={name: demand["activity_series"][name] for name in classes},
         stock_series={name: stock["ceud_stock_series"][name] for name in classes},
-        capacity_by_class=c2a.first().to_dict(), region_output_map=demand["region_output_map"],
+        capacity_by_class={name: class_defaults[name] for name in classes},
+        region_output_map=demand["region_output_map"],
         activity_to_billion_factor=demand["activity_to_billion_factor"],
     )
     means = source_years.groupby(["region", "road_class"]).utilization.mean()
@@ -1281,7 +1279,7 @@ def reconstruct_comparison(result, bundle, rules) -> dict[str, pd.DataFrame]:
         if not isclose(means.loc[(row.region, row.road_class)], row.prior_mean_utilization, rel_tol=1e-12, abs_tol=1e-12):
             raise ValueError("Reconstructed grey utilization differs from captured source-year mean")
     calibration["source_years"] = ", ".join(map(str, years))
-    calibration["c2a"] = calibration.road_class.map(c2a.first())
+    calibration["c2a"] = calibration.road_class.map(class_defaults)
     calibration["stock_denominator_k_vehicles"] = calibration.inserted_stock_k_vehicles
     comparison["backend_utilization_source_years"] = source_years
     comparison["backend_utilization_bridge"] = calibration

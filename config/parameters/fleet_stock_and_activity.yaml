@@ -32,9 +32,9 @@ parameterization:
     internal_assumption_files:
       capacity_to_activity.csv:
         expected_columns: [category, sub_category, units, c2a, notes]
-        ignored_columns: [speed, load, hours]  # Explanatory only; consume the reviewed c2a value.
+        ignored_columns: [speed, load, hours]  # Explanatory only; powertrain overrides vary payload at common speed and hours.
         unique_key: [category, sub_category]
-        expected_rows: 10
+        expected_rows: 11
     powertrain_aliases:
       jet_fuel: [jet_fuel, "jet fuel"]
       mdo: [mdo, "marine diesel oil"]

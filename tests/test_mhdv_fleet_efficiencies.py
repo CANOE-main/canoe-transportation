@@ -6,12 +6,12 @@ import pandas as pd
 import pytest
 
 from parameterization.road_efficiencies import RoadEfficiencyEvidence
+from parameterization.road_stocks_and_demands import road_payload_ratios
 from parameterization.build_efficiencies import efficiency_components
 from utils import load_config_bundle, load_conversion_factors, load_harmonization_rules
 
 
-@pytest.fixture
-def truck():
+def _truck_evidence(payload_ratios=None):
     bundle = load_config_bundle("config/scenarios/notebook_diagnostics.yaml")
     rules = deepcopy(load_harmonization_rules(bundle, "efficiencies"))
     conversion = load_conversion_factors(bundle)
@@ -39,8 +39,13 @@ def truck():
         ceud=ceud, loads=loads, rating_audit=pd.DataFrame(columns=["year", "native_class_mean", "weight", "class_mean_mj_per_vkm", "ceud_class", "powertrain"]),
         atb_audit=atb, gcam=pd.DataFrame(), regen=pd.DataFrame(), base_year=2023, rules=rules,
         conversions=conversion, projection_years=(2021, 2022, 2023), projection_reference_year=2023,
-        cohort_stock=stock,
+        cohort_stock=stock, payload_ratios=payload_ratios,
     )
+
+
+@pytest.fixture
+def truck():
+    return _truck_evidence()
 
 
 @pytest.mark.parametrize("fuel,litres", [("gasoline", 30), ("diesel", 20)])
@@ -75,6 +80,21 @@ def test_latest_existing_period_connects_exactly_to_future_reference(truck, fuel
     assert future["load_factor"] == first["load_factor"] == anchor["load_factor"]
     assert future["treatment"] == "CEUD_cohort_anchor_ATB_relative_projection"
     assert first["projection_source_years"] == [2021, 2022, 2023]
+
+
+def test_gasoline_payload_applies_once_to_history_and_projected_anchor(truck):
+    _, ratios = road_payload_ratios(load_config_bundle("config/scenarios/default.yaml"))
+    assert ratios == {("medium_trucks", "gasoline"): .8}
+    corrected = _truck_evidence(ratios)
+    for year in [2022, 2025, 2030]:
+        baseline = truck.derive_consumption("ON", "medium_trucks", "gasoline", year)
+        revised = corrected.derive_consumption("ON", "medium_trucks", "gasoline", year)
+        assert revised["native_intensity"] == baseline["native_intensity"]
+        assert revised["load_factor"] == pytest.approx(baseline["load_factor"] * .8)
+        assert revised["payload_ratio"] == .8
+        assert corrected.derive_consumption("ON", "medium_trucks", "diesel", year) == (
+            truck.derive_consumption("ON", "medium_trucks", "diesel", year)
+        )
 
 
 def test_future_without_own_existing_stock_uses_explicit_diesel_cohort_proxy(truck):

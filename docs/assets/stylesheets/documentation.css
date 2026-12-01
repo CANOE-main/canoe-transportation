@@ -38,10 +38,9 @@
   font-size: 1.15em;
   margin: 0 0 .5rem;
 }
-.md-typeset .scenario-choices-figure > p,
-.md-typeset .scenario-choices-figure img { width: 100%; }
 @media screen {
-  .md-typeset .scenario-choices-figure { width: 100%; }
+  .md-typeset figure:has(img[src*="assets/figures/"]) { width: 100%; }
+  .md-typeset img[src*="assets/figures/"] { width: 100%; height: auto; }
 }
 @media screen and (max-width: 44rem) {
   .md-typeset .scenario-choices { grid-template-columns: minmax(0, 1fr); }

@@ -901,9 +901,11 @@ class RoadEfficiencyEvidence:
         projection_reference_year: int | None = None,
         cohort_stock: pd.DataFrame | None = None,
         conversions: dict | None = None,
+        payload_ratios: dict[tuple[str, str], float] | None = None,
     ):
         self.ceud, self.loads, self.rules = ceud, loads, rules
         self.conversions = conversions
+        self.payload_ratios = dict(payload_ratios or {})
         self.base_year, self.gcam, self.regen = base_year, gcam, regen
         self.pev_projection_anchors = rules["pev_projection_anchors"]
         self.projection_years = tuple(projection_years)
@@ -1238,6 +1240,7 @@ class RoadEfficiencyEvidence:
         source_years, projection_details = {}, {}
         if load is not None:
             projection_details["ceud_load_target_year"] = min(year, base)
+            load *= self.payload_ratios.get((mode, powertrain), 1.0)
         if pathway == "ldv":
             if year <= bridge_year:
                 observed = self.rating(mode, powertrain, year, "mj", region=region)
@@ -1444,6 +1447,8 @@ class RoadEfficiencyEvidence:
             )
         return {
             "load_factor": load,
+            **({"payload_ratio": self.payload_ratios[mode, powertrain]}
+               if (mode, powertrain) in self.payload_ratios else {}),
             "native_intensity": positive(native, "energy consumption"),
             "native_unit": native_unit,
             "consumption_index": index,

@@ -41,6 +41,27 @@ def test_road_capacity_to_activity_uses_template_category_owners() -> None:
         )
 
 
+def test_road_capacity_to_activity_applies_exact_powertrain_override() -> None:
+    units = "bn tonne-km/k units"
+    manual = pd.DataFrame([
+        ("medium_trucks", "all", units, 1.625, "default"),
+        ("medium_trucks", "gasoline", units, 1.300, "gasoline override"),
+    ], columns=["category", "sub_category", "units", "c2a", "notes"])
+    technology = pd.DataFrame([
+        ("T_MDV_T_GSL_EX", "medium_trucks", "gasoline"),
+        ("T_MDV_T_GSL_N", "medium_trucks", "gasoline"),
+        ("T_MDV_T_DSL_N", "medium_trucks", "diesel"),
+    ], columns=["tech", "category", "sub_category"])
+    kwargs = {"road_classes": {"medium_trucks"}, "activity_units": {"medium_trucks": "bn tonne-km"}}
+    rows = reconcile_road_capacity_to_activity(manual, technology, **kwargs).set_index("tech")
+    assert rows.c2a.to_dict() == {"T_MDV_T_GSL_EX": 1.3, "T_MDV_T_GSL_N": 1.3, "T_MDV_T_DSL_N": 1.625}
+    assert rows.loc["T_MDV_T_GSL_EX", "notes"] == "gasoline override"
+    with pytest.raises(ValueError, match="incomplete or ambiguous"):
+        reconcile_road_capacity_to_activity(manual.iloc[[1]], technology, **kwargs)
+    with pytest.raises(ValueError, match="Unmatched"):
+        reconcile_road_capacity_to_activity(manual, technology.iloc[[2]], **kwargs)
+
+
 def test_road_annual_utilization_checks_matching_ceud_activity_and_stock() -> None:
     provincial = pd.DataFrame([
         {"region": "ON", "year": 2023, "table_id": 20,

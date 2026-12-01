@@ -703,8 +703,16 @@ def _evidence(bundle: ConfigBundle, inputs: dict[str, pd.DataFrame], mode: str, 
         if rules["road_classes"][mode]["pathway"] == "ldv":
             ratings = _class_rating_audit(bundle, ratings, atb_class)
             rules["road_classes"][mode]["weights"] = atb_class
+    payload_ratios = {}
+    annual = inputs.get("annual", pd.DataFrame())
+    if "payload_ratio" in annual:
+        recorded = annual.loc[annual["mode"].eq(mode), ["mode", "powertrain", "payload_ratio"]].dropna().drop_duplicates()
+        if recorded.duplicated(["mode", "powertrain"]).any():
+            raise ValueError("Conflicting recorded road payload ratios")
+        payload_ratios = recorded.set_index(["mode", "powertrain"]).payload_ratio.to_dict()
     return RoadEfficiencyEvidence(ceud=inputs["ceud"], loads=inputs["loads"], rating_audit=ratings,
         conversions=load_conversion_factors(bundle),
+        payload_ratios=payload_ratios,
         atb_audit=atb, gcam=pd.DataFrame(), regen=pd.DataFrame(), base_year=bundle.scenario.periods.base_year, rules=rules,
         projection_years=tuple(periods.historical_years(observation_vintage)),
         projection_reference_year=rules["projection_reference_year"],

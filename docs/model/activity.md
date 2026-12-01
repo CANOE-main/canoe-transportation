@@ -18,16 +18,17 @@ $$Q=10^{-6}N d\ell,\qquad \ell=\frac{10^6Q}{Nd}.$$
     This is not an observed load for every make/model, powertrain or trip.
 
 The model expresses the same service using a reviewed capacity-to-activity
-constant $\boldsymbol{a}$ (billion service-km per thousand vehicles per year) and dimensionless
+factor $\boldsymbol{a}_i$ for technology $i$ (billion service-km per thousand vehicles per year) and dimensionless
 annual utilization $\boldsymbol{u}$:
 
-$$Q=\sum_v N_v a u,\qquad u=\frac{D^{backend}_b}{\sum_vN_v a}.$$
+$$Q=\sum_{i,v} N_{i,v} a_i u,\qquad u=\frac{D^{backend}_b}{\sum_{i,v}N_{i,v} a_i}.$$
 
 Each road class uses its own regional service target $D^{backend}_b$ at
 `base_year` $b$. This comes from the selected CEUD observation when $b=t_0$ and
-from the demand projection below when $b>t_0$. The same flat factor applies to
-existing and new vintages. These calculations cover cars, trucks, buses and
-motorcycles.
+from the demand projection below when $b>t_0$. The same flat utilization factor
+applies to existing and new vintages within the regional class. Gasoline medium
+trucks have a [lower C2A](../assumptions.md#medium_truck_gasoline_payload) than
+the class default. These calculations cover cars, trucks, buses and motorcycles.
 
 !!! tip "Modeler note: activity uses physical survivors"
     Use retained physical survivors in the denominator. Curve-mode car and truck

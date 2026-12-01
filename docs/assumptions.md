@@ -103,7 +103,7 @@ weights and charger counts use physical survivors, not acquisitions.
 | Technology class | Source / challenge | Assumption |
 | --- | --- | --- |
 | Hydrogen refueling | `#multi-parameter` Capacity represents effective annual throughput. | Use Temoa's implicit `C2A` of 1 with PJ/year capacity and no additional utilization factor; see [infrastructure](#charging-and-hydrogen-refueling-infrastructure). |
-| Road vehicles | Manual `C2A` values are scaling assumptions, not measurements. | Use the reviewed `C2A` value, common to regions and powertrains. Ignore explanatory `speed`, `load` and `hours` columns. |
+| Road vehicles | `#to-review` Manual `C2A` values are design assumptions. | Use the same reviewed values across regions. An exact powertrain row takes precedence over the class default. The table's `speed`, `load` and `hours` columns are explanatory. Historical utilization audits use the class default because CEUD stock and service are class totals. |
 
 !!! note "Keep the service denominator explicit"
     Capacity-to-activity converts represented capacity into a service ceiling. Occupancy, payload and normalization assumptions must remain consistent with efficiency and service costs.
@@ -232,22 +232,29 @@ Pair observed consumption with its annual load and projected consumption with th
 | Road and non-road modes – sparse years | `#edge-case` [*JGCRI GCAM*](https://github.com/JGCRI/gcam-core/tree/master/input/gcamdata/inst/extdata/energy) and [*EPRI REGEN*](https://us-regen-docs.epri.com/v2025/assumptions/transportation.html) may lack requested years, including 2023. | Select the latest point at/before the year; clamp to the earliest point before coverage and retain selected source years. Manual endpoints use the same holds after conversion to consumption ratios. [*NRCan Ratings*](https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64), [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) and [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) projection endpoints require exact years. |
 | Road vehicles – load factors | [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) activity, distance and stock describe whole classes. | Derive occupancy/payload as `activity ÷ (avg. distance × stock)`. For LDVs and medium/heavy trucks, use anchor-consumption cohort weights and hold that factor for future vehicles; other road classes retain the base-year factor. |
 
-!!! warning "Lower gasoline consumption may reflect the medium-truck fleet mix"
-    Gasoline medium trucks use less energy per vehicle-km in the
-    [Ontario incumbent comparison](model/energy.md#ldv-eff-8-medium-trucks-incumbents-mj-vkm).
-    This build assigns both fuels the same payload within each vintage, so gasoline
-    also delivers more modeled tonne-km per MJ. One plausible explanation for the
-    consumption gap is a larger share of Class 2b–3 vehicles in the gasoline fleet
-    and more trucks configured for heavier loads in the diesel fleet. The aggregate
-    CEUD evidence leaves the weight-class mix and typical payload by fuel unobserved.
+#### Gasoline medium-truck payload {#medium_truck_gasoline_payload}
 
-    To test lower gasoline freight efficiency in the model, start by reviewing
-    [capacity-to-activity (`C2A`) factors](#capacity_to_activity) by powertrain to
-    reflect gasoline trucks' potentially lower payload. C2A scales annual service
-    per vehicle. Use payload evidence in the efficiency calculation as well,
-    because tonnes carried per vehicle divided by MJ per vehicle-km determines
-    tonne-km per MJ. Recheck the class activity calibration with the revised
-    C2A factors.
+`#to-review` Fetched CEUD activity, stock and vehicle distance do not jointly
+identify payload by fuel and GVWR within Classes 2b–7. In the 2021 U.S. VIUS,
+Classes 6–7 account for 0.99% of gasoline and 28.17% of diesel vehicle-miles
+among Class 2b–7 single-unit trucks with business use. These estimates use
+survey weight × annual mileage. Weighting the U.S. EPA GEM vocational
+payloads of 2.85 for Classes 2b–5 and 5.60 for Classes 6–7 by those shares gives a
+gasoline-to-diesel payload proxy of 0.794. This transfers U.S. class composition
+as a modeling assumption. Actual Ontario payload and composition by fuel
+remain unobserved.
+[U.S. VIUS public microdata](https://www.census.gov/data/datasets/2021/econ/vius/2021-vius-puf.html),
+[EPA GEM vocational payloads, Tables 7–8](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=P1015AND.pdf#page=13)
+
+`#to-review` Round the ratio to 0.80 and use a gasoline design load of 4 tonnes
+against the class default of 5 tonnes. With the same 50 km/h and 6,500 design
+hours, gasoline `C2A` is 1.300 billion tonne-km per thousand vehicles per year.
+Apply the ratio to the CEUD-derived operating load in gasoline energy efficiency
+and maintenance per tonne-km. Refit the regional class utilization on
+`Σ(surviving stock × C2A)`. The
+[Ontario comparison](model/energy.md#ldv-eff-8-medium-trucks-incumbents-mj-vkm)
+shows the vehicle-distance energy basis before payload and optional energy
+calibration.
 
 ### Reviewed vehicle mappings
 

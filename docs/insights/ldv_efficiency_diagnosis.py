@@ -1387,20 +1387,22 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def medium_truck_incumbent_comparison(alt, chart_ui, COHORT, diagnostic, mo, pd, range_color, range_label, source_markdown):
+def medium_truck_incumbent_comparison(alt, chart_ui, COHORT, diagnostic, mo, pd, production_trajectory_data, range_color, range_label, source_legend_style, source_markdown):
     bridge = diagnostic.frames["bridge"]
     rows = bridge.loc[bridge.vehicle_group.eq("Medium trucks") & bridge.atb_class.eq(COHORT)
                       & bridge.powertrain.isin(["gasoline", "diesel"]) & bridge.units.eq("MJ/vkm")]
     history = rows.loc[rows.series.str.startswith("CEUD ") & rows.calibration_observation.eq(True)].assign(
-        series="CEUD fleet-year proxy")
-    prepared = rows.loc[rows.marker_source.eq("Final prepared period CSV")].assign(series="Prepared model vintage")
-    anchors = rows.loc[rows.marker_source.eq("CEUD-cohort projection anchor")].assign(series="CEUD cohort anchor")
-    projected = pd.concat([anchors, prepared.loc[prepared.existing.eq(False)]]).assign(series="ATB-indexed vintages")
+        series="NRCan CEUD fleet-year proxy")
+    trajectory = production_trajectory_data(rows.loc[rows.stage.eq("Indexed bridge")])
+    solid = trajectory["solid"].assign(series="Production trajectory", segment=lambda frame: frame.existing)
+    indexing = trajectory["indexing"].assign(series="NLR ATB indexing")
+    prepared = trajectory["periods"].assign(series="Prepared model vintage")
+    anchors = trajectory["anchors"].assign(series="NRCan CEUD cohort anchor")
 
     fields = ["vehicle_group", "atb_class", "powertrain", "series", "year", "value", "units", "vintage",
-              "source_year_start", "source_year_end"]
+              "source_year_start", "source_year_end", "segment"]
     region = diagnostic.summary["region"]
-    plot = pd.concat([history, projected, prepared, anchors], ignore_index=True)[fields].assign(region=region)
+    plot = pd.concat([history, solid, indexing, anchors, prepared], ignore_index=True)[fields].assign(region=region)
     plot["powertrain"] = plot.powertrain.map(range_label)
     data = alt.Data(values=plot.astype(object).where(plot.notna(), None).to_dict("records"))
     fuel = range_color("powertrain", plot.powertrain).title("Fuel").legend(
@@ -1417,34 +1419,44 @@ def medium_truck_incumbent_comparison(alt, chart_ui, COHORT, diagnostic, mo, pd,
                  alt.Tooltip("source_year_start:O", title="First contributing year"),
                  alt.Tooltip("source_year_end:O", title="Last contributing year")],
     )
-    line_types = ["CEUD fleet-year proxy", "ATB-indexed vintages"]
-    lines = base.transform_filter(alt.FieldOneOfPredicate(field="series", oneOf=line_types)).mark_line(
-        strokeWidth=2.3).encode(
-        detail="powertrain:N", order="year:Q",
-        strokeDash=alt.StrokeDash("series:N", title="Trajectory", scale=alt.Scale(domain=line_types, range=[[], [7, 4]]),
-                                 legend=alt.Legend(symbolType="stroke", symbolStrokeWidth=2.3, symbolSize=350)),
+    line_patterns = {"Production trajectory": [], "NLR ATB indexing": [6, 4], "NRCan CEUD fleet-year proxy": [2, 3]}
+    line_styles = list(line_patterns)
+    lines = base.transform_filter(alt.FieldOneOfPredicate(field="series", oneOf=line_styles)).mark_line(
+        strokeWidth=2.2).encode(
+        detail=["powertrain:N", "segment:N"], order="year:Q",
+        strokeDash=alt.StrokeDash("series:N", title="Trajectory / line evidence", sort=line_styles,
+                                 scale=alt.Scale(domain=line_styles, range=list(line_patterns.values())),
+                                 legend=alt.Legend(symbolType="stroke", symbolStrokeWidth=3, symbolSize=500,
+                                                   labelFontStyle=source_legend_style())),
     )
-    point_types = ["Prepared model vintage", "CEUD cohort anchor"]
+    point_types = ["Prepared model vintage", "NRCan CEUD cohort anchor"]
     points = base.transform_filter(alt.FieldOneOfPredicate(field="series", oneOf=point_types)).mark_point(
-        filled=False, strokeWidth=1.7).encode(
-        shape=alt.Shape("series:N", title="Model points", scale=alt.Scale(domain=point_types, range=["diamond", "circle"])),
-        size=alt.condition(alt.datum.series == "CEUD cohort anchor", alt.value(190), alt.value(65)),
+        filled=True, opacity=.95, stroke="white", strokeWidth=.8).encode(
+        shape=alt.Shape("series:N", title="Period / anchor evidence", sort=point_types,
+                        scale=alt.Scale(domain=point_types, range=["diamond", "triangle-up"]),
+                        legend=alt.Legend(labelFontStyle=source_legend_style())),
+        size=alt.condition(alt.datum.series == "NRCan CEUD cohort anchor", alt.value(185), alt.value(65)),
     )
-    chart = (lines + points).resolve_legend(strokeDash="independent", shape="independent", color="shared").properties(
-        width=680, height=280,
+    boundary = alt.Chart().mark_rule(color="#9299a1", strokeWidth=1, strokeDash=[4, 4]).encode(
+        x=alt.datum(diagnostic.summary["base_year"]))
+    chart = alt.layer(boundary, lines, points, data=data).resolve_legend(
+        strokeDash="independent", shape="independent", color="shared",
+    ).properties(
+        width=680, height=290,
     )
     title = f"{region} medium trucks · Gasoline and diesel consumption"
     mo.vstack([
         mo.md(source_markdown("""
         ## How do medium-truck gasoline and diesel incumbents compare?
 
-        Each solid line shows annual NRCan CEUD fleet consumption converted to
-        MJ per vehicle-km with the fuel's own heating value. Diamonds show the
-        consumption underlying the prepared model vintages. Dashed lines connect
-        each fuel's stock-weighted CEUD anchor to its new-vintage values, using
-        the NLR ATB diesel improvement index for both fuels. Historical diamonds
-        sit at the last contributing source year and future diamonds at the model's
-        evaluation year. Hover over a diamond for its model vintage.
+        Dotted lines show annual NRCan CEUD fleet consumption converted to MJ per
+        vehicle-km with each fuel's heating value. Solid lines connect prepared
+        vintage values (diamonds). Dashed lines connect the stock-weighted CEUD
+        anchors (triangles) to the first later new-vintage value, using the NLR ATB
+        diesel improvement index for both fuels. Historical diamonds sit at the
+        last contributing source year and future diamonds at the model's evaluation
+        year. The grey rule marks the base year. Hover over a diamond for its model
+        vintage.
 
         A greater share of Class 2b–3 trucks in the gasoline fleet could help explain
         lower energy per vehicle-km. The fleet series leaves payload and weight-class

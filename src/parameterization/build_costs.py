@@ -41,6 +41,7 @@ from parameterization.road_efficiencies import (
     interpolate,
 )
 from parameterization.road_fleet_weights import aggregation_component, load_fleet_aggregation_evidence
+from parameterization.road_stocks_and_demands import road_payload_ratios
 from utils import (
     ConfigBundle,
     file_sha256,
@@ -294,6 +295,8 @@ def prepare_cost_rows(
     cer_rules = load_harmonization_rules(bundle, "cer_enerfuture")
     edition = scenario.sources.selections[CER].edition
     paths: list[Path] = []
+    c2a_path, payload_ratios = road_payload_ratios(bundle)
+    paths.append(c2a_path)
     macro = _read(
         resolve_input_path(
             bundle, "interim", cer_rules["interim_subdir_template"].format(edition=edition),
@@ -673,7 +676,7 @@ def prepare_cost_rows(
                             if is_existing and scenario.periods.period_mode == "prospective"
                             else period - vintage
                         )
-                        load = load_at(source_region, mode)
+                        load = load_at(source_region, mode) * payload_ratios.get((mode, powertrain), 1.0)
                         if mode in {"cars", "passenger_light_trucks", "freight_light_trucks"}:
                             class_costs = []
                             weighted_msrp = 0.0
