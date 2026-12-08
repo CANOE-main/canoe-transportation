@@ -101,7 +101,7 @@ def profile_chart(diagnostic: ChargingProfileDiagnostic):
             y=alt.Y("factor:Q", title="Hourly capacity factor", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format="%")),
             color=alt.Color("series:N", title=None, scale=alt.Scale(
                 domain=["Native peak-normalized shape", "Rescaled to annual UF"], range=["#94a3b8", "#087e8b"]),
-                legend=alt.Legend(orient="bottom")),
+                legend=alt.Legend(orient="top", direction="horizontal", title="Hourly profile")),
             tooltip=["profile:N", "hour:Q", "series:N", alt.Tooltip("factor:Q", format=".2%")],
         )
         reference = alt.Chart(pd.DataFrame({"annual_target": [row.target_mean]})).mark_rule(

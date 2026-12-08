@@ -13,7 +13,16 @@ local_commit_reviewed: 1689c87e9cc25915b76b36578894c5725b8ed595
 
 # CANOE-main framework and transportation integration context
 
-## Evidence and readiness
+## Transportation branch update
+
+The integration branch now registers transportation and builds sector entities
+from a mix of source-derived and placeholder parameters. The [integration
+guide](model/integration.md) records the reviewed branch revision, the Ontario
+truck comparison, and checks for migration to real parameter values.
+The material below describes the earlier `unstable` revision and its callable
+API assessment.
+
+## November 16 snapshot of `unstable`
 
 The user-selected `unstable` branch resolved through the GitHub branch API to
 [`be2235d6`][snapshot] on 2026-11-16 (commit dated 2026-11-11). The complete

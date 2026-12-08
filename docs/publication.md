@@ -46,6 +46,27 @@ The regional capture supplies plotted anchor changes for ten regions. The two
 have distinct scopes. The [energy chapter](model/energy.md#optional-ceud-energy-calibration)
 explains the fitted boundary and what the evidence establishes.
 
+### Truck composition and cost calibration
+
+The [truck calibration figures](model/technology.md#optional-truck-weight-calibration)
+use a separate pair of ten-region builds. Start from the default scenario, keep
+liquid-energy calibration off, and vary only `efficiencies.mhdv_weight_calibration`
+among the modeling settings. Run the cases serially. Before preparing the next
+case, save its scenario, validation report and database as `scenario.yaml`,
+`report.json` and `transport.sqlite` in the corresponding `off/` or `on/`
+directory. Include the same build's `aggregated_atb_consumption.csv`,
+`period_consumption_evidence.csv` and `annual_efficiency_evidence.csv` from
+the efficiency evidence directory.
+
+```sh
+uv run --offline python -m validation.mhdv_weight_calibration_diagnostic --pair-directory <paired-snapshots> --build-root <matching-checkout>
+uv run --offline python scripts/export_documentation_figures.py --groups mhdv_weights
+```
+
+The capture checks model keys, build identities and consumption against the
+published database. The payload sensitivity holds class activity fixed and uses
+the captured stock and capacity-to-activity values.
+
 ### Road population, efficiency and retirement
 
 ```sh
@@ -119,7 +140,7 @@ uv run --offline python scripts/export_documentation_figures.py --groups cost no
 ```
 
 Use additional groups `notebooks`, `calibration`, `fleet`, `comparison`,
-`charging` or `infrastructure` after preparing their evidence. Omitting
+`charging`, `infrastructure` or `mhdv_weights` after preparing their evidence. Omitting
 `--groups` requests every group. Display selections live in
 [`config/parameters/documentation.yaml`](../config/parameters/documentation.yaml).
 The [figure manifest](assets/figures/manifest.json) records stable IDs, hashes,

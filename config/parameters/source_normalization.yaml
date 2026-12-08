@@ -430,9 +430,13 @@ fetching:
         weight_column: tonne_kilometres
         aggregation: sum
         normalization: share_of_total_tonne_kilometres
-      regional_long_haul_threshold_miles: 350.0                           # middle point of the regional (250-mile) and long-haul (500-mile) driving ranges from Autonomie TEA (Islam et al. 2023)
-      exact_boundary_assignment: regional
-      assumed_truck_curb_weight_kg: 13000.0                               # average curb weight of class 8 trucks, except refuse and urban transit, from Autonomie TEA (Islam et al. 2023)
+      # Midpoints of the modeled daily ranges (200, 250, 500 mi) in ANL/TAPS-23/3 Table 2-2.
+      # Apply them to mean shipment distance as a vocation proxy.
+      drayage_regional_threshold_miles: 225.0
+      regional_long_haul_threshold_miles: 375.0
+      exact_boundary_assignment: shorter_haul
+      # Common CANOE tare proxy. Screen on this plus mean shipment cargo mass.
+      assumed_truck_curb_weight_kg: 13000.0
       class8_gross_vehicle_weight_threshold_kg: 14970.0
       gross_weight_boundary: greater_than_or_equal
 

@@ -264,6 +264,7 @@ def isolated_repository(destination):
 
 SUPPORTED_SCENARIOS = tuple(sorted(path.name for path in (ROOT / "config/scenarios").glob("*.yaml")))
 STABLE_ALTERNATIVES = {
+    "mhdv_weight_calibration": {"efficiencies": {"mhdv_weight_calibration": True}},
     "explicit_chargers": {
         "ev_chargers": {"charger_type_classes": "explicit"},
         "charging_profiles": {"travel_behavior_source": "none"},
@@ -361,6 +362,31 @@ def test_supported_scenarios_and_stable_methods_rebuild_without_derived_inputs(t
     assert report["parameter_support"]["ok"], report["parameter_support"]
     assert report["orchestration"] == {"prerequisites": "replayed", "download_sources": False}
     assert report["processed_tables"]["ok"]
+    if case == "mhdv_weight_calibration":
+        fits = report["efficiencies"]["mhdv_weight_calibration"]
+        assert {(fit["region"], fit["mode"]) for fit in fits} == {
+            ("ON", "medium_trucks"), ("ON", "heavy_trucks"),
+        }
+        assert report["costs"]["mhdv_weight_calibration"] == fits
+        assert any(fit["transferred_share"] > 0 for fit in fits)
+        # Reuse the same physical inputs to isolate the effect of fitting the weights.
+        payload["efficiencies"]["mhdv_weight_calibration"] = False
+        control_path = tmp_path / "config/scenarios/control.yaml"
+        control_path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+        control = load_config_bundle(control_path)
+        control_database = tmp_path / "control.sqlite"
+        build_transport.bootstrap_database(
+            bundle=control, template_dir=resolve_input_path(control, "template"), database_path=control_database,
+        )
+        delta = compare_scenario_databases(
+            Path(report["database"]), control_database, absolute_tolerance=1e-12, relative_tolerance=1e-10,
+            include_provenance=False,
+        )
+        assert set(delta["changed_tables"]) == {"cost_invest", "cost_variable"}
+        for table in delta["changed_tables"]:
+            changes = delta["tables"][table]
+            assert changes["candidate_only_keys"] == changes["reference_only_keys"] == 0
+            assert changes["value_differences"] > 0
     with closing(sqlite3.connect(report["database"])) as connection:
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

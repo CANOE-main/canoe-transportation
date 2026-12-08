@@ -417,6 +417,7 @@ class ScenarioRoadUtilization(MappingModel):
 class ScenarioEfficiencies(MappingModel):
     atb_trajectory: str = Field(min_length=1)
     ceud_energy_calibration: bool = Field(strict=True)
+    mhdv_weight_calibration: bool = Field(default=False, strict=True)
 
 
 class ScenarioCosts(MappingModel):

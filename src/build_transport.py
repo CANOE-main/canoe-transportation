@@ -647,6 +647,9 @@ def prepare_transport_contribution(
                 survival_curve_rows=lifetime_curve_rows if include_lifetimes is not False else None,
                 lifetime_provenance_contexts=lifetimes.provenance_contexts if lifetimes is not None else None,
                 range_evidence=range_evidence,
+                truck_weight_fits=efficiency_audit.get("mhdv_weight_calibration"),
+                existing_capacity_audit=parameter_audit if selected_capacity else None,
+                physical_stock=capacity_preparation.physical_stock if capacity_preparation else None,
             )
         cost_invest_rows = costs.invest_rows
         cost_variable_rows = costs.variable_rows

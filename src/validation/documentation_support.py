@@ -299,7 +299,7 @@ def fleet_100_chart(evidence: FleetPresentationEvidence):
         subtitle = [f"{first.source_year} · {int(first.denominator):,} vehicles{carry}",
                     *textwrap.wrap(first.denominator_label.replace("MTO", "Ontario MTO"), width=45)]
         group_title = first.vehicle_group.replace("All MTO records", "All Ontario MTO records")
-        return alt.vconcat(grid, legend, spacing=7).properties(
+        return alt.vconcat(legend, grid, spacing=7).properties(
             title=alt.Title(f"{group_title} · {first.dimension}", subtitle=subtitle, anchor="start", fontSize=13, subtitleFontSize=10))
 
     groups = []
@@ -425,7 +425,7 @@ def nonroad_efficiency_chart(evidence: NonroadPresentationEvidence):
             x=alt.X("vintage:Q", title="Model vintage", axis=alt.Axis(format="d", tickMinStep=1, tickCount=5)),
             y=alt.Y("efficiency:Q", title=str(rows.units.iloc[0]), scale=alt.Scale(zero=True)),
             color=alt.Color("fuel:N", title="Input fuel", scale=alt.Scale(domain=[str(fuel).replace("_", " ").upper() for fuel in fuels], range=palette),
-                            legend=alt.Legend(orient="bottom", direction="horizontal", values=sorted(rows.fuel.unique()), labelLimit=180)),
+                            legend=alt.Legend(orient="top", direction="horizontal", values=sorted(rows.fuel.unique()), labelLimit=180)),
             strokeDash=alt.StrokeDash("fuel:N", legend=None), detail="tech:N", order="vintage:Q",
         ).properties(width=evidence.settings.panel_width, height=evidence.settings.panel_height,
                      title=alt.Title(label, anchor="start", subtitle=("Energy-service accounting; not a thermal efficiency" if mode == "off_road" else "Service output per PJ of vehicle input")))

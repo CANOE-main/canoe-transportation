@@ -80,6 +80,64 @@ year, retail/manufacturing basis and aggregation evidence.*
     explain their modeling basis without establishing the cause of each crossing.
 
 
+### Optional truck weight calibration
+
+With `efficiencies.mhdv_weight_calibration: true`, each region fits two mixes
+for costing trucks. Medium-truck shares can move between gross weight classes,
+with the share in each class split equally among its eligible freight vocations.
+Heavy-truck shares can move between drayage, regional and long-haul vocations.
+[Starting weights](vehicles.md#trucks-need-weight-haul-and-vocation-assumptions) ·
+[Energy trajectory and cohort anchor](energy.md#trucks-and-the-observed-to-projected-bridge)
+
+Let $p_i$ be the starting share of group $i$ and $c_i$ its ATB diesel consumption
+in MJ/vehicle-km at the projection reference year. The target is the stock-weighted
+CEUD diesel cohort rate. If it falls outside the range of the $c_i$, use the
+nearest endpoint. For this attainable target $t$, choose shares $w_i$ that solve
+
+$$\min_{w}\; \tfrac12\sum_i |w_i-p_i| \qquad
+\text{subject to}\quad \sum_i w_i c_i=t,\quad \sum_i w_i=1,\quad w_i\ge 0.$$
+
+The objective is the total share transferred. A single diesel target provides
+limited evidence about the fleet mix, so the fit changes the starting shares only
+as much as needed and reports any remaining gap to CEUD.
+
+![Regional transfers of medium-truck weight-class shares and heavy-truck vocation shares](../assets/figures/mhdv-weight-calibration-shares.svg)
+
+*Figure mhdv-weight-calibration-shares. Each cell gives the starting share (%)
+above the diagonal and the fitted change (percentage points) below. In Ontario,
+19.02 points move from Class 2/2b to Class 7. Among heavy trucks, all fitted
+weight goes to the long-haul sleeper.*
+
+![Diesel consumption histories, ATB truck aggregates and model vintage trajectories for Ontario, Quebec and BCT](../assets/figures/mhdv-weight-calibration-diesel.svg)
+
+*Figure mhdv-weight-calibration-diesel. The dotted line traces the CEUD fleet
+rate and the triangle marks the cohort target. Blue circles and green crosses
+show ATB consumption with starting and fitted weights. Diamonds mark production
+vintages, whose consumption trajectories use the starting weights.*
+
+In the 2023 ATB Mid comparison, all ten medium-truck targets are attainable.
+Ontario's aggregate rises from 6.13 to 7.27 MJ/vehicle-km. Heavy trucks reach
+the target in BCT (British Columbia and the territories), New Brunswick, Nova
+Scotia and Prince Edward Island. In Ontario, even the lowest-consuming vocation
+uses 13.01 MJ/vehicle-km, 1.87 above the target. Five other regions also have a
+target below the attainable range.
+
+The fitted shares carry through to purchase and BEAN maintenance costs across
+powertrains and vintages. A group's effect on investment cost depends on its
+change in share and its price after currency and retail-price adjustments.
+
+![Regional investment cost changes and baseline costs by truck class and powertrain for model vintage 2025](../assets/figures/mhdv-weight-calibration-investment.svg)
+
+*Figure mhdv-weight-calibration-investment. The upper-right value is the 2025
+vintage's starting cost in millions of 2020 CAD per thousand vehicles. The
+lower-left value gives the fitted change in percent, with teal for increases
+and purple for decreases. A dash marks an unrepresented powertrain. Ontario
+diesel investment costs rise by 18.35% for medium trucks and 3.15% for heavy trucks.*
+
+The [truck weight calibration notebook](../insights/mhdv_weight_calibration.py)
+reports the weight transfers by region and shows the
+[gasoline C2A sensitivity](activity.md#gasoline-medium-truck-c2a-sensitivity).
+
 ## Maintenance and repair
 
 !!! warning "Empirical limit: warranty estimates and sparse age evidence"
@@ -142,8 +200,9 @@ applied to new vehicles only. They are not annualized by mileage or lifetime and
 are distinct from fuel-cycle and operating emissions.
 
 !!! note "Assumption: held manufacturing evidence and material coverage"
-    Shared class/range weights aggregate the masses. CO2 uses kt per thousand vehicles;
-    CH4 and N2O use tonnes per thousand vehicles. The registered 2025 simulation is held
+    The source class shares and configured range weights aggregate the masses.
+    CO2 uses kt per thousand vehicles. CH4 and N2O use tonnes per thousand vehicles.
+    The registered 2025 simulation is held
     through the horizon. The lightweight-material selection applies only to LDVs.
     The saved range inputs affected by the known GREET glider selector mismatch
     are identical in the registered bank. Unequal source inputs require a reviewed

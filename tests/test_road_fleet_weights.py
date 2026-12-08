@@ -147,17 +147,32 @@ def test_wards_coverage_and_sum_are_required(bundle):
             wards_gvwr_shares(frame, rules=rules)
 
 
-def test_heavy_vocations_share_regional_tonne_km_weights(bundle):
+def test_heavy_vocations_use_their_own_tonne_km_weights(bundle):
     freight = pd.DataFrame([
+        {"scenario_region": "ON", "haul_class": "drayage", "tonne_kilometres": 2},
         {"scenario_region": "ON", "haul_class": "regional", "tonne_kilometres": 1},
-        {"scenario_region": "ON", "haul_class": "long_haul", "tonne_kilometres": 3},
+        {"scenario_region": "ON", "haul_class": "long_haul", "tonne_kilometres": 7},
     ])
     rules = load_harmonization_rules(bundle, "road_aggregation")
     evidence = FleetAggregationEvidence(bundle, rules, pd.DataFrame(), {}, freight, ())
-    weights = evidence.heavy_weights("ON")
-    assert weights["Class 8 Longhaul Sleeper"] == pytest.approx(0.75)
-    assert sum(weights[c] for c in rules["heavy_trucks"]["vocations"]["regional"]) == pytest.approx(0.25)
-    assert len(set(weights[c] for c in rules["heavy_trucks"]["vocations"]["regional"])) == 1
+    assert evidence.heavy_weights("ON") == pytest.approx({
+        "Class 8 Drayage DayCab": 0.2, "Class 8 Regional DayCab": 0.1, "Class 8 Longhaul Sleeper": 0.7,
+    })
+
+
+def test_heavy_vocations_omit_only_explicit_zero_tonne_km_bins(bundle):
+    freight = pd.DataFrame({
+        "scenario_region": ["ON"] * 3,
+        "haul_class": ["drayage", "regional", "long_haul"],
+        "tonne_kilometres": [0., 1., 3.],
+    })
+    rules = load_harmonization_rules(bundle, "road_aggregation")
+    evidence = FleetAggregationEvidence(bundle, rules, pd.DataFrame(), {}, freight, ())
+    assert evidence.heavy_weights("ON") == {
+        "Class 8 Regional DayCab": .25, "Class 8 Longhaul Sleeper": .75,
+    }
+    with pytest.raises(ValueError, match="Incomplete freight haul evidence for ON"):
+        replace(evidence, freight=freight.iloc[1:]).heavy_weights("ON")
 
 
 def test_cost_utilization_and_efficiency_use_the_same_regional_fleet_evidence(bundle):
@@ -353,8 +368,9 @@ def selective_fleet_inputs(tmp_path):
             {"year": year, "source_id": MTO, "EPA_GVWR": label, "NATIVE_COUNT": value}
             for value, label in enumerate(rules["medium_trucks"]["report4_gvwr"], 1)
         ]),
-        "freight": pd.DataFrame({"table_id": ["23-10-0142-01"] * 2, "scenario_region": ["ON"] * 2,
-                                 "haul_class": ["regional", "long_haul"], "tonne_kilometres": [1., 3.]}),
+        "freight": pd.DataFrame({"table_id": ["23-10-0142-01"] * 3, "scenario_region": ["ON"] * 3,
+                                 "haul_class": ["drayage", "regional", "long_haul"],
+                                 "tonne_kilometres": [1., 1., 6.]}),
     }
     for key, path in paths.items():
         path.parent.mkdir(parents=True, exist_ok=True)

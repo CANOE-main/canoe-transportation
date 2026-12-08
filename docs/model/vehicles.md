@@ -120,48 +120,56 @@ audited. Heavy-truck incumbent stock remains diesel only.
 
 !!! note "Assumption: medium-truck classes and vocations"
     Medium trucks use [*Ontario MTO* Report 4](https://data.ontario.ca/dataset/vehicle-population-data) gross-vehicle-weight classes in Ontario and
-    reviewed [*Wards*](https://wardsintelligence.informa.com/automotive-data) sales shares elsewhere. The crosswalk includes Ontario Class 2b
-    but outside-Ontario evidence starts at Class 3. Within a weight class, the data
-    do not identify vocational shares; available [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) freight vocations receive equal
-    weights. School, transit and refuse vehicles are not quietly added to freight.
+    transfer that mix to other regions in the bundled scenarios. Its crosswalk maps
+    Class 2b to ATB Class 2. Scenarios can also select reviewed [*Wards*](https://wardsintelligence.informa.com/automotive-data) sales shares for Classes 3–7.
+    Within each weight class, eligible [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) freight vocations share its weight equally.
+    The eligible set excludes school, transit and refuse vehicles.
 
 In 2025, MTO Report 4 counts **291,230** vehicles in the selected medium-truck
-GVWR classes. These counts supply the Ontario denominator for consumption,
-purchase cost and mileage weights. The selected 2020 Wards shares elsewhere
-use a different population with no Class 2b coverage.
+classes. The model uses each class's share of this total as its starting weight
+for consumption, purchase cost and mileage. The weight bands describe the rated
+maximum loaded vehicle weight. Wards sales coverage starts at Class 3.
+[NREL vehicle weight class definitions, §1.3](https://afdc.energy.gov/files/u/publication/vocational_vehicle_drive_cycles.pdf#page=12)
 
-| GVWR class / ATB class | Ontario observed count (2025) | Ontario aggregation weight | Wards aggregation weight elsewhere (2020) |
-| --- | ---: | ---: | ---: |
-| 2b / Class 2 | 191,601 | 65.7903% | Not covered |
-| Class 3 | 14,637 | 5.0259% | 34.0460% |
-| Class 4 | 12,358 | 4.2434% | 8.5187% |
-| Class 5 | 7,082 | 2.4318% | 29.9513% |
-| Class 6 | 59,707 | 20.5017% | 4.0947% |
-| Class 7 | 5,845 | 2.0070% | 23.3893% |
+| GVWR class / ATB class | Gross vehicle weight rating (lb) | Ontario observed count (2025) | MTO starting weight | Wards starting weight (2020) |
+| --- | ---: | ---: | ---: | ---: |
+| 2b / Class 2 | 8,501–10,000 | 191,601 | 65.7903% | Not covered |
+| Class 3 | 10,001–14,000 | 14,637 | 5.0259% | 34.0460% |
+| Class 4 | 14,001–16,000 | 12,358 | 4.2434% | 8.5187% |
+| Class 5 | 16,001–19,500 | 7,082 | 2.4318% | 29.9513% |
+| Class 6 | 19,501–26,000 | 59,707 | 20.5017% | 4.0947% |
+| Class 7 | 26,001–33,000 | 5,845 | 2.0070% | 23.3893% |
 
 The observed weight of class $g$ is $w_g=n_g/\sum_j n_j$. If $m_g$ eligible freight
 vocations exist in that class, each receives $w_g/m_g$. Only the class weights are
 observed: equal vocation shares are the configured assumption. The report's original
 counts remain in the vehicle-population notebook's Report 4 evidence.
 
-!!! note "Assumption: shipments proxy haul and cab type"
-    Heavy-truck weights use [*StatCan* shipment evidence](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2310014201).
-    Pooled origin-or-destination tonne-km proxy regional haul patterns, counting
-    within-province shipments once. The reviewed 350-mile division proxies day-cab
-    versus sleeper use. Day-cab vocations are then equally split. Shipment distance
-    is not a direct observation of cab type or vocational sales.
+!!! note "Assumption: shipment groups proxy heavy-truck vocations"
+    For each region, pool 2011–2017 tonne-km from for-hire shipments with an
+    origin or destination in the region. Count within-region shipments once.
+    The heavy-truck candidate screen adds an assumed 13,000 kg curb mass to
+    the mean shipment cargo and retains groups at or above 14,970 kg gross.
+    This is equivalent to a mean shipment cargo threshold of 1,970 kg.
+    [Statistics Canada shipment evidence](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2310014201)
 
-For Ontario, the registered 2011–2017 shipment evidence yields the following
-tonne-km-weighted shares.
+Argonne's modeled daily driving ranges are 200 miles for drayage, 250 for
+regional and 500 for long-haul trucks. CANOE uses the midpoints of 225 and 375
+miles as proxy cutoffs for **mean shipment distance**, assigning an exact
+cutoff to the shorter band. Tonne-km shares proxy the three ATB vocations.
+[Argonne vehicle specifications, Table 2-2](https://publications.anl.gov/anlpubs/2023/11/186057.pdf#page=60)
 
-| Haul proxy | Observed tonne-km | Haul aggregation weight | Resulting ATB vocation weights |
+| Mean shipment distance | Ontario tonne-km | Starting weight | ATB vocation |
 | --- | ---: | ---: | --- |
-| Regional / day cab | 193,408,420,968 | 25.5764% | Beverage, drayage and regional day cab: 8.5255% each |
-| Long haul / sleeper | 562,789,800,708 | 74.4236% | Long-haul sleeper: 74.4236% |
+| Up to 225 miles | 127,125,783,477 | 16.8112% | Drayage day cab |
+| Over 225 through 375 miles | 78,020,870,568 | 10.3175% | Regional day cab |
+| Over 375 miles | 551,051,567,631 | 72.8713% | Long-haul sleeper |
 
-The three day-cab weights sum to the regional share before display rounding.
-Other regions use their own registered origin/destination evidence under the same
-configured haul boundary; these Ontario values are an illustration, not national weights.
+The Ontario values illustrate the normalized weight calculation. The same rule
+uses the selected shipment evidence for each region, with BC serving as the
+proxy for BCT. These are tonne-km shares used to represent the truck mix.
+The [optional regional diesel fit](technology.md#optional-truck-weight-calibration)
+uses them as starting weights for costs.
 
 !!! tip "Modeler note: payload changes service parameters"
     Payload later converts vehicle-km into tonne-km. A change in payload can therefore

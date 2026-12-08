@@ -36,6 +36,7 @@ economics:
   default_loan_rate: 0.03
   global_discount_rate: 0.03
 efficiencies:
+  mhdv_weight_calibration: false
   atb_trajectory: Mid
   ceud_energy_calibration: false
 embodied_emissions: true

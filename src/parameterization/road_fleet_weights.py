@@ -129,7 +129,8 @@ class FleetAggregationEvidence:
             raise ValueError(f"Incomplete freight haul evidence for {source_region}")
         return {
             label: float(totals[haul] / totals.sum()) / len(labels)
-            for haul, labels in vocations.items() for label in labels
+            for haul, labels in vocations.items() if totals[haul] > 0
+            for label in labels
         }
 
 

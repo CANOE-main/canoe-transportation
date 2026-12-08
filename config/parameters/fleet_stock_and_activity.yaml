@@ -60,7 +60,8 @@ parameterization:
     heavy_trucks:
       freight_source_region_map: {BCT: BC}
       vocations:
-        regional: [Class 8 Beverage DayCab, Class 8 Drayage DayCab, Class 8 Regional DayCab]
+        drayage: [Class 8 Drayage DayCab]
+        regional: [Class 8 Regional DayCab]
         long_haul: [Class 8 Longhaul Sleeper]
     # Canonical/source-link authorities are read-only; bootstrap emits proposals only.
     accepted_mapping_statuses: [reviewed]

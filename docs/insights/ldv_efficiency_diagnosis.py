@@ -450,7 +450,7 @@ def distribution_plot(alt, chart_ui, composition_class_columns, composition_view
         y_axis = alt.Y("period:N", title="Vehicle model year", sort=periods, scale=alt.Scale(domain=periods),
                        axis=alt.Axis(labelOverlap=False, labelPadding=6, grid=True))
         color = range_color("range_label", plot.range_label)
-        color.legend = alt.Legend(orient="bottom", direction="horizontal", titleOrient="left", columns=4)
+        color.legend = alt.Legend(orient="top", direction="horizontal", titleOrient="left", columns=4)
         domain, ticks = practical_axis(models.native_consumption)
         scale = alt.Scale(domain=domain, zero=False, nice=False)
         axis = alt.Axis(values=ticks, format=".3~f", labelOverlap=False, labelFontSize=10, grid=True, gridColor="#eeeeee")
@@ -478,7 +478,7 @@ def distribution_plot(alt, chart_ui, composition_class_columns, composition_view
                           scale=alt.Scale(domain=["Mean", "Median"], range=["#151515", "#c62828"])),
             shape=alt.Shape("statistic_label:N", title="Family medians", sort=["Mean", "Median"],
                             scale=alt.Scale(domain=["Mean", "Median"], range=["diamond", "cross"]),
-                            legend=alt.Legend(orient="bottom", direction="horizontal", columns=2, titleOrient="left", symbolSize=90)),
+                            legend=alt.Legend(orient="top", direction="horizontal", columns=2, titleOrient="left", symbolSize=90)),
             tooltip=["rating_class:N", "period:N", "statistic_label:N", alt.Tooltip("statistic_value:Q", format=".3f"),
                      alt.Tooltip("count:Q", title="Distinct families"), alt.Tooltip("distinct_trims:Q", title="Distinct trims")],
         )
@@ -738,7 +738,7 @@ def composition_plot(alt, chart_ui, composition_class_columns, composition_view,
                 {field: value for field, value in record.items() if value is not None}
                 for record in chart_data.astype(object).where(chart_data.notna(), None).to_dict("records")
             ])
-            evidence_legend = alt.Legend(orient="bottom", direction="horizontal", columns=4, titleOrient="left", labelLimit=230,
+            evidence_legend = alt.Legend(orient="top", direction="horizontal", columns=4, titleOrient="left", labelLimit=230,
                 symbolOpacity=1, symbolStrokeWidth=1.7,
                 symbolStrokeColor=alt.ExprRef(expr="datum.label === 'Catalogue family median' ? '#a1a7b0' : datum.label === 'Selected empirical description' ? '#d28d23' : datum.label === 'Cohort fallback median' ? '#2475a8' : '#b7303e'"),
                 symbolFillColor=alt.ExprRef(expr="datum.label === 'Production estimate' ? '#b7303e' : 'transparent'"))
@@ -756,7 +756,7 @@ def composition_plot(alt, chart_ui, composition_class_columns, composition_view,
             dots = base.transform_filter(alt.datum.evidence_kind == kinds[0]).mark_point(size=19, filled=False, opacity=.45).encode(color=color, shape=shape, tooltip=available)
             family_dots = base.transform_filter(alt.datum.evidence_kind == kinds[1]).mark_point(filled=False, strokeWidth=1.7).encode(
                 color=color, shape=shape, size=alt.Size("family_weight:Q", title="Count weight", scale=alt.Scale(domain=[0, 1], range=[25, 200]),
-                                          legend=alt.Legend(orient="bottom", direction="horizontal", columns=3, titleOrient="left", format="%", values=[.1, .5, 1],
+                                          legend=alt.Legend(orient="top", direction="horizontal", columns=3, titleOrient="left", format="%", values=[.1, .5, 1],
                                               symbolStrokeColor=colors[1], symbolFillColor="transparent")), tooltip=available)
             means = base.transform_filter(alt.FieldOneOfPredicate(field="evidence_kind", oneOf=kinds[2:])).mark_point(filled=False, strokeWidth=1.8).encode(
                 color=color, shape=shape,
@@ -1383,88 +1383,6 @@ def _(mo):
     coverage, but do not independently validate consumption, range allocation or
     the transfer of Ontario composition to other regions.
     """)
-    return
-
-
-@app.cell(hide_code=True)
-def medium_truck_incumbent_comparison(alt, chart_ui, COHORT, diagnostic, mo, pd, production_trajectory_data, range_color, range_label, source_legend_style, source_markdown):
-    bridge = diagnostic.frames["bridge"]
-    rows = bridge.loc[bridge.vehicle_group.eq("Medium trucks") & bridge.atb_class.eq(COHORT)
-                      & bridge.powertrain.isin(["gasoline", "diesel"]) & bridge.units.eq("MJ/vkm")]
-    history = rows.loc[rows.series.str.startswith("CEUD ") & rows.calibration_observation.eq(True)].assign(
-        series="NRCan CEUD fleet-year proxy")
-    trajectory = production_trajectory_data(rows.loc[rows.stage.eq("Indexed bridge")])
-    solid = trajectory["solid"].assign(series="Production trajectory", segment=lambda frame: frame.existing)
-    indexing = trajectory["indexing"].assign(series="NLR ATB indexing")
-    prepared = trajectory["periods"].assign(series="Prepared model vintage")
-    anchors = trajectory["anchors"].assign(series="NRCan CEUD cohort anchor")
-
-    fields = ["vehicle_group", "atb_class", "powertrain", "series", "year", "value", "units", "vintage",
-              "source_year_start", "source_year_end", "segment"]
-    region = diagnostic.summary["region"]
-    plot = pd.concat([history, solid, indexing, anchors, prepared], ignore_index=True)[fields].assign(region=region)
-    plot["powertrain"] = plot.powertrain.map(range_label)
-    data = alt.Data(values=plot.astype(object).where(plot.notna(), None).to_dict("records"))
-    fuel = range_color("powertrain", plot.powertrain).title("Fuel").legend(
-        alt.Legend(symbolType="stroke", symbolStrokeWidth=2.3, symbolSize=350))
-    base = alt.Chart(data).encode(
-        x=alt.X("year:Q", title="Source or evaluation year", scale=alt.Scale(zero=False, nice=False, padding=8),
-                axis=alt.Axis(format="d", tickMinStep=5)),
-        y=alt.Y("value:Q", title="Energy consumption (MJ/vehicle-km)", scale=alt.Scale(zero=False)),
-        color=fuel,
-        tooltip=[alt.Tooltip("powertrain:N", title="Fuel"), alt.Tooltip("series:N", title="Evidence"),
-                 alt.Tooltip("year:Q", title="Source or evaluation year", format="d"),
-                 alt.Tooltip("value:Q", title="Consumption (MJ/vehicle-km)", format=".3f"),
-                 alt.Tooltip("vintage:O", title="Model vintage"),
-                 alt.Tooltip("source_year_start:O", title="First contributing year"),
-                 alt.Tooltip("source_year_end:O", title="Last contributing year")],
-    )
-    line_patterns = {"Production trajectory": [], "NLR ATB indexing": [6, 4], "NRCan CEUD fleet-year proxy": [2, 3]}
-    line_styles = list(line_patterns)
-    lines = base.transform_filter(alt.FieldOneOfPredicate(field="series", oneOf=line_styles)).mark_line(
-        strokeWidth=2.2).encode(
-        detail=["powertrain:N", "segment:N"], order="year:Q",
-        strokeDash=alt.StrokeDash("series:N", title="Trajectory / line evidence", sort=line_styles,
-                                 scale=alt.Scale(domain=line_styles, range=list(line_patterns.values())),
-                                 legend=alt.Legend(symbolType="stroke", symbolStrokeWidth=3, symbolSize=500,
-                                                   labelFontStyle=source_legend_style())),
-    )
-    point_types = ["Prepared model vintage", "NRCan CEUD cohort anchor"]
-    points = base.transform_filter(alt.FieldOneOfPredicate(field="series", oneOf=point_types)).mark_point(
-        filled=True, opacity=.95, stroke="white", strokeWidth=.8).encode(
-        shape=alt.Shape("series:N", title="Period / anchor evidence", sort=point_types,
-                        scale=alt.Scale(domain=point_types, range=["diamond", "triangle-up"]),
-                        legend=alt.Legend(labelFontStyle=source_legend_style())),
-        size=alt.condition(alt.datum.series == "NRCan CEUD cohort anchor", alt.value(185), alt.value(65)),
-    )
-    boundary = alt.Chart().mark_rule(color="#9299a1", strokeWidth=1, strokeDash=[4, 4]).encode(
-        x=alt.datum(diagnostic.summary["base_year"]))
-    chart = alt.layer(boundary, lines, points, data=data).resolve_legend(
-        strokeDash="independent", shape="independent", color="shared",
-    ).properties(
-        width=680, height=290,
-    )
-    title = f"{region} medium trucks · Gasoline and diesel consumption"
-    mo.vstack([
-        mo.md(source_markdown("""
-        ## How do medium-truck gasoline and diesel incumbents compare?
-
-        Dotted lines show annual NRCan CEUD fleet consumption converted to MJ per
-        vehicle-km with each fuel's heating value. Solid lines connect prepared
-        vintage values (diamonds). Dashed lines connect the stock-weighted CEUD
-        anchors (triangles) to the first later new-vintage value, using the NLR ATB
-        diesel improvement index for both fuels. Historical diamonds sit at the
-        last contributing source year and future diamonds at the model's evaluation
-        year. The grey rule marks the base year. Hover over a diamond for its model
-        vintage.
-
-        A greater share of Class 2b–3 trucks in the gasoline fleet could help explain
-        lower energy per vehicle-km. The fleet series leaves payload and weight-class
-        mix by fuel unobserved. Freight service efficiency also depends on the
-        tonnes carried per vehicle.
-        """)),
-        chart_ui(chart, "ldv-eff-8-medium-trucks-incumbents-mj-vkm", title),
-    ])
     return
 
 

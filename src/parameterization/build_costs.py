@@ -40,6 +40,7 @@ from parameterization.road_efficiencies import (
     derive_load_factors,
     interpolate,
 )
+from parameterization.mhdv_weight_calibration import TRUCK_MODES
 from parameterization.road_fleet_weights import aggregation_component, load_fleet_aggregation_evidence
 from parameterization.road_stocks_and_demands import road_payload_ratios
 from utils import (
@@ -259,6 +260,9 @@ def prepare_cost_rows(
     survival_curve_rows: list | None = None,
     lifetime_provenance_contexts: list[ResolvedProvenance] | None = None,
     range_evidence: RangeEvidence | None = None,
+    truck_weight_fits: list[dict] | None = None,
+    existing_capacity_audit: dict | None = None,
+    physical_stock: pd.DataFrame | None = None,
 ) -> CostPreparation:
     """Build both cost parameters without opening a SQLite connection.
 
@@ -381,6 +385,45 @@ def prepare_cost_rows(
         capacity_preparation = prepare_existing_capacity_rows(bundle)
         existing_capacity_rows = capacity_preparation.existing_capacity_rows
         existing_capacity_contexts = capacity_preparation.provenance_contexts
+        existing_capacity_audit = capacity_preparation.audit
+        physical_stock = capacity_preparation.physical_stock
+    truck_fits = {}
+    if scenario.efficiencies.mhdv_weight_calibration:
+        if truck_weight_fits is None:
+            if existing_capacity_audit is None or existing_capacity_contexts is None:
+                raise ValueError(
+                    "Truck weight calibration requires the matched capacity audit and provenance contexts "
+                    "when calling costs with supplied capacity and no prepared truck fits"
+                )
+            from parameterization.build_efficiencies import prepare_efficiency_rows
+
+            # Cost-only callers can prepare the same pre-liquid-calibration
+            # cohort evidence from their matched stock batch.
+            prepared = prepare_efficiency_rows(
+                bundle, existing_capacity_rows=existing_capacity_rows,
+                existing_capacity_contexts=existing_capacity_contexts,
+                existing_capacity_audit=existing_capacity_audit, physical_stock=physical_stock,
+                range_evidence=range_evidence, write_artifacts=False, apply_energy_calibration=False,
+            )
+            truck_weight_fits = prepared.audit["mhdv_weight_calibration"]
+        truck_fits = {(fit["region"], fit["mode"]): fit for fit in truck_weight_fits}
+        expected = {(region, mode) for region in scenario.geography.regions for mode in TRUCK_MODES}
+        if truck_fits.keys() != expected or len(truck_fits) != len(truck_weight_fits):
+            raise ValueError("Unexpected region or class coverage in truck weight calibration")
+        fit_reference_year = min(scenario.periods.base_year, efficiency["projection_reference_year"])
+        efficiency_trajectory = configured_trajectory(bundle)
+        for key, fit in truck_fits.items():
+            if (fit["base_year"] != scenario.periods.base_year or fit["reference_year"] != fit_reference_year
+                    or fit["trajectory"] != efficiency_trajectory):
+                raise ValueError(f"Truck weight fit differs from the scenario efficiency settings for {key}")
+            if fit["baseline_weights"] != weights[key]:
+                raise ValueError(f"Truck cost and efficiency prior weights differ for {key}")
+            calibrated = fit["calibrated_weights"]
+            if (calibrated.keys() != weights[key].keys()
+                    or any(not isfinite(weight) or weight < 0 for weight in calibrated.values())
+                    or abs(sum(calibrated.values()) - 1) > efficiency["tolerances"]["weight_sum"]):
+                raise ValueError(f"Invalid calibrated truck cost weights for {key}")
+            weights[key] = calibrated
     existing_keys = {
         (r.region, r.tech, r.vintage)
         for r in existing_capacity_rows if r.capacity > 0
@@ -459,6 +502,7 @@ def prepare_cost_rows(
     def active_period(region: str, period: int, tech: str, vintage: int) -> bool:
         return vintage <= period < endpoints.end_year(region, tech, vintage)
     region_map = efficiency["region_output_map"]
+    fitted_output_regions = {(region_map.get(region, region), mode): fit for (region, mode), fit in truck_fits.items()}
     values: list[dict[str, Any]] = []
     units_vehicle = f"$M {reference_year}CAD / k vehicles"
     def service_unit(mode: str) -> str:
@@ -478,6 +522,13 @@ def prepare_cost_rows(
         final = conversion.target_cad_value / divisor
         if not isfinite(final) or final < 0:
             raise ValueError(f"Invalid harmonized transport cost: {tech}/{vintage}")
+        if fit := fitted_output_regions.get((region, mode)):
+            components = list(dict.fromkeys(
+                (source, str(component)) for source, component in [
+                    *components, *fit["stock_sources"], (CEUD, efficiency["road_classes"][mode]["stock_table"]),
+                    (ATB, "vehicles"), ("argonne_rd_greet", "fuel_heating_values"),
+                ]
+            ))
         values.append({
             "family": family, "region": region, "tech": tech, "vintage": vintage,
             "period": period, "mode": mode, "cost": final,
@@ -567,10 +618,9 @@ def prepare_cost_rows(
         pathway = efficiency["road_classes"][mode]["pathway"]
         if pathway == "ldv":
             return (aggregation_component(bundle, "ldv", region),)
-        if mode == "medium_trucks":
-            return (aggregation_component(bundle, "medium_trucks", region),)
-        if mode == "heavy_trucks":
-            return (aggregation_component(bundle, "heavy_truck_haul", region),)
+        if mode in TRUCK_MODES:
+            role = "medium_trucks" if mode == "medium_trucks" else "heavy_truck_haul"
+            return (aggregation_component(bundle, role, region),)
         return ()
 
     @cache
@@ -979,9 +1029,14 @@ def prepare_cost_rows(
             for data_id in process_lifetime_ids(entry["region"], entry["tech"], entry["vintage"])
         })
         used_stock_ids = sorted({data_id for entry in group for data_id in entry.get("stock_data_ids", [])})
+        mode_fits = [fit for (_, fitted_mode), fit in truck_fits.items() if mode == fitted_mode]
+        group_digest = (
+            hashlib.sha256(json.dumps([digest, mode_fits], sort_keys=True).encode()).hexdigest()
+            if mode_fits else digest
+        )
         context = _context(
             bundle, key=f"{family}.{mode}.{hashlib.sha256(repr(components).encode()).hexdigest()[:8]}",
-            components=list(components), governing=governing, digest=digest,
+            components=list(components), governing=governing, digest=group_digest,
             version=rules["transformation_version"],
             governing_component=governing_component,
             extra_inputs=[lifetime_contexts[data_id] for data_id in used_lifetime_ids]
@@ -1030,6 +1085,8 @@ def prepare_cost_rows(
         invest_rows, variable_rows, expected_invest=expected_invest,
         expected_variable=expected_variable, reference_year=reference_year,
     )
+    if truck_fits:
+        audit["mhdv_weight_calibration"] = list(truck_fits.values())
     conversion_groups = []
     for (currency, year), group in pd.DataFrame(values).groupby(
         ["source_currency", "source_dollar_year"], sort=True
@@ -1126,7 +1183,7 @@ def prepare_cost_rows(
     evidence = pd.DataFrame(values)
     evidence["cost_metadata_status"] = evidence.components.map(
         lambda pairs: "provisional_review" if any(
-            bundle.sources.sources[source].components[component].adapter.get("cost_metadata_status") == "provisional_review"
+            bundle.sources.sources[source].component(component).adapter.get("cost_metadata_status") == "provisional_review"
             for source, component in pairs
         ) else "declared_metadata"
     )
