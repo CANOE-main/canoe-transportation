@@ -22,11 +22,12 @@ CS/CD mean charge-sustaining/charge-depleting operation; UF is the distance util
 
 | Technology class | Source / challenge | Assumption |
 | --- | --- | --- |
-| Heavy trucks | `#multi-parameter` [*StatCan 23-10-0142-01*](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2310014201) for-hire shipments proxy regional cab-type use. | Pool 2011–2017 origin-or-destination tonne-km; count within-province shipments once. Keep groups whose mean load plus a 13,000-kg curb weight reaches 14,970 kg (Class 8). |
-| Heavy trucks – haul mix and vocations | `#multi-parameter` [*StatCan 23-10-0142-01*](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2310014201) shipment distance proxies DayCab/Sleeper use. | Assign distances up to 350 miles to DayCab and longer trips to Sleeper. Split DayCab weight equally among [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) Beverage, Drayage and Regional vocations, using their [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) efficiencies. Vocation shares are assumed, not observed; BCT uses BC-only evidence. |
+| Heavy trucks | `#multi-parameter` [*StatCan 23-10-0142-01*](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2310014201) for-hire shipments proxy the regional heavy-truck mix. | Pool 2011–2017 origin-or-destination tonne-km and count within-province shipments once. Screen groups at 14,970 kg gross using mean cargo plus an assumed 13,000 kg curb mass, equivalent to a 1,970 kg mean cargo threshold. |
+| Heavy trucks – haul mix and vocations | `#multi-parameter` Shipment distance proxies vocation. [Argonne Table 2-2](https://publications.anl.gov/anlpubs/2023/11/186057.pdf#page=60) provides modeled daily ranges of 200, 250 and 500 miles. | Use midpoints of 225 and 375 miles to put shipment groups in drayage day cab, regional day cab or long-haul sleeper. An exact cutoff belongs to the shorter band. Normalize tonne-km across the three bands for the ATB vocation weights. BCT uses BC shipment evidence. |
 | LDVs | `#multi-parameter` [*Ontario MTO Report A*](https://data.ontario.ca/dataset/vehicle-population-data) has an incomplete reviewed class crosswalk due to ambiguous make-model keys | Pool mapped FIT_ACTIVE counts across model years in the selected Ontario edition; normalize over mapped classes. Use this subset as the class mix in every Canadian region. Passenger and freight light trucks share the light-truck mix. |
-| Medium trucks | `#multi-parameter` `#to-review` [*Ontario MTO Report 4*](https://data.ontario.ca/dataset/vehicle-population-data) describes the registered Ontario fleet. | In bundled scenarios, use its Class 2b–7 counts as a proxy for the mix in each region. Map Class 2b to [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) Class 2. A scenario can explicitly select [*Wards Intelligence*](https://wardsintelligence.informa.com/automotive-data) 2020 Class 3–7 shares. |
+| Medium trucks | `#multi-parameter` [*Ontario MTO Report 4*](https://data.ontario.ca/dataset/vehicle-population-data) describes the registered Ontario fleet. | In bundled scenarios, use its Class 2b–7 counts as a proxy for the mix in each region. Map Class 2b to [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) Class 2. A scenario can optionally select [*Wards Intelligence*](https://wardsintelligence.informa.com/automotive-data) 2020 Class 3–7 shares. |
 | Medium trucks – vocations | `#multi-parameter` [*Ontario MTO Report 4*](https://data.ontario.ca/dataset/vehicle-population-data) and [*Wards Intelligence*](https://wardsintelligence.informa.com/automotive-data) provide no vocation shares. | Split each GVWR share equally among available [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) freight vocations, using their [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) efficiencies; exclude School, Transit and Refuse. Equal shares proxy an unobserved vocation mix. |
+| Medium and heavy trucks – optional weight fit | `#multi-parameter` Regional *NRCan CEUD* avg. diesel consumption can differ from the ATB aggregate calculated with the starting GVWR or vocation proxies. | Fit ATB diesel consumption to the existing stock-weighted diesel cohort anchor at the projection reference year, normally 2023. Minimize total transferred share across eligible GVWR classes or heavy-truck vocations and report any gap at the closest feasible bound. Use fitted weights for truck investment and BEAN maintenance. Use source composition weights for efficiency and PHEV blends. See the [method and paired comparison](model/technology.md#optional-truck-weight-calibration). |
 
 !!! warning "Transferred composition is an assumption"
     Mapped Ontario class weights and source-specific truck proxies are shared across parameters. Their regional, powertrain and vintage transfers remain assumptions; mapping gaps are retained in the diagnostics.
@@ -103,7 +104,7 @@ weights and charger counts use physical survivors, not acquisitions.
 | Technology class | Source / challenge | Assumption |
 | --- | --- | --- |
 | Hydrogen refueling | `#multi-parameter` Capacity represents effective annual throughput. | Use Temoa's implicit `C2A` of 1 with PJ/year capacity and no additional utilization factor; see [infrastructure](#charging-and-hydrogen-refueling-infrastructure). |
-| Road vehicles | Manual `C2A` values are scaling assumptions, not measurements. | Use the reviewed `C2A` value, common to regions and powertrains. Ignore explanatory `speed`, `load` and `hours` columns. |
+| Road vehicles | Manual `C2A` values are design assumptions. | Use the same reviewed values across regions. An exact powertrain row takes precedence over the class default. The table's `speed`, `load` and `hours` columns are explanatory. Historical utilization audits use the class default because CEUD stock and service are class totals. |
 
 !!! note "Keep the service denominator explicit"
     Capacity-to-activity converts represented capacity into a service ceiling. Occupancy, payload and normalization assumptions must remain consistent with efficiency and service costs.
@@ -232,22 +233,30 @@ Pair observed consumption with its annual load and projected consumption with th
 | Road and non-road modes – sparse years | `#edge-case` [*JGCRI GCAM*](https://github.com/JGCRI/gcam-core/tree/master/input/gcamdata/inst/extdata/energy) and [*EPRI REGEN*](https://us-regen-docs.epri.com/v2025/assumptions/transportation.html) may lack requested years, including 2023. | Select the latest point at/before the year; clamp to the earliest point before coverage and retain selected source years. Manual endpoints use the same holds after conversion to consumption ratios. [*NRCan Ratings*](https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64), [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) and [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) projection endpoints require exact years. |
 | Road vehicles – load factors | [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) activity, distance and stock describe whole classes. | Derive occupancy/payload as `activity ÷ (avg. distance × stock)`. For LDVs and medium/heavy trucks, use anchor-consumption cohort weights and hold that factor for future vehicles; other road classes retain the base-year factor. |
 
-!!! warning "Lower gasoline consumption may reflect the medium-truck fleet mix"
-    Gasoline medium trucks use less energy per vehicle-km in the
-    [Ontario incumbent comparison](model/energy.md#ldv-eff-8-medium-trucks-incumbents-mj-vkm).
-    This build assigns both fuels the same payload within each vintage, so gasoline
-    also delivers more modeled tonne-km per MJ. One plausible explanation for the
-    consumption gap is a larger share of Class 2b–3 vehicles in the gasoline fleet
-    and more trucks configured for heavier loads in the diesel fleet. The aggregate
-    CEUD evidence leaves the weight-class mix and typical payload by fuel unobserved.
+#### Gasoline medium-truck payload {#medium_truck_gasoline_payload}
 
-    To test lower gasoline freight efficiency in the model, start by reviewing
-    [capacity-to-activity (`C2A`) factors](#capacity_to_activity) by powertrain to
-    reflect gasoline trucks' potentially lower payload. C2A scales annual service
-    per vehicle. Use payload evidence in the efficiency calculation as well,
-    because tonnes carried per vehicle divided by MJ per vehicle-km determines
-    tonne-km per MJ. Recheck the class activity calibration with the revised
-    C2A factors.
+Fetched *NRCan CEUD* activity, stock and vehicle distance do not jointly
+identify payload by fuel and GVWR within Classes 2b–7. In the 2021 *U.S. VIUS*,
+Classes 6–7 account for 0.99% of gasoline and 28.17% of diesel vehicle-miles
+among Class 2b–7 single-unit trucks with business use. These estimates use
+survey weight × annual mileage. Weighting the U.S. EPA GEM vocational
+payloads of 2.85 for Classes 2b–5 and 5.60 for Classes 6–7 by those shares gives a
+gasoline-to-diesel payload proxy of 0.794. The fetched Canadian data leave
+fuel-specific regional payload and weight-class mix unresolved.
+[U.S. VIUS public microdata](https://www.census.gov/data/datasets/2021/econ/vius/2021-vius-puf.html),
+[EPA GEM vocational payloads, Tables 7–8](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=P1015AND.pdf#page=13)
+
+Thus, the default applies a rounded ratio of 0.80 in every configured
+region, with a 4-tonne gasoline design load and a 5-tonne class default. At
+50 km/h and 6,500 design hours, the corresponding `C2A` values are 1.300 and
+1.625 billion tonne-km per thousand vehicles per year. For existing and new
+gasoline medium trucks, each build takes the ratio
+of the current `c2a` entries and applies it to the CEUD-derived operating load
+used in service efficiency and maintenance per tonne-km. It also uses each
+technology's current `C2A` to refit the shared annual utilization factor to
+the regional base-year service target. Change `c2a` to change the modeled ratio.
+[Truck consumption and service efficiency](model/energy.md#ldv-eff-8-medium-trucks-incumbents-mj-vkm) ·
+[Regional activity calibration](model/activity.md#stock-distance-and-service)
 
 ### Reviewed vehicle mappings
 
@@ -268,7 +277,7 @@ For each model year, the backend calculates median energy consumption and electr
 | Technology class | Source / challenge | Assumption |
 | --- | --- | --- |
 | Air – service normalization | `#multi-parameter` [*FAA Economic Values*](https://www.faa.gov/regulations_policies/policy_guidance/benefit_cost) provides aggregate operating evidence; cargo capacity is labelled tons. | Use each applicable All Aircraft speed, capacity, load and daily utilization. Interpret cargo tons as US short tons; annualize over 365 days. This supports [variable costs](#cost_variable) too. SPK uses jet-fuel aircraft capital cost. |
-| Cars and trucks – class composition | `#multi-parameter` Consumption, prices and mileage share fleet composition. | Apply [shared class/vocation weights](#shared-road-fleet-composition) to prices; [efficiency](#efficiency) applies them to consumption. Do not infer new powertrain-specific population weights. |
+| Cars and trucks – class composition | `#multi-parameter` Consumption, prices and mileage use the source fleet composition as their starting mix. | Apply [source class and vocation weights](#shared-road-fleet-composition) to prices by default and to consumption in all builds. The [optional truck cost fit](model/technology.md#optional-truck-weight-calibration) uses the diesel cohort anchor to adjust investment and BEAN maintenance weights across powertrains. |
 | Charging and hydrogen refueling | `#multi-parameter` Charger costs use GW; H2 costs use effective PJ/year. | Use the reviewed charger fixed/capex ratio and independent H2 investment/fixed rates. H2 uses [*OEO*](https://github.com/TemoaProject/oeo/tree/master/database_documentation) 2018 USD converted through [*CER CEF*](https://www.cer-rec.gc.ca/en/data-analysis/canada-energy-future/) to 2020 CAD; see [infrastructure](#charging-and-hydrogen-refueling-infrastructure). |
 | Intercity buses | `#multi-parameter` [*EPRI REGEN*](https://us-regen-docs.epri.com/v2025/assumptions/transportation.html) Chart 3 has ICEV/CNGV/BEV/HFCV prices but no HEV. | Use ICEV for gasoline/diesel. For HEV, multiply ICEV price by the [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) transit HEV/diesel price ratio. Keep the [*EPRI REGEN*](https://us-regen-docs.epri.com/v2025/assumptions/transportation.html) basis without RPE adjustment; [efficiency](#efficiency) has a separate transit/relative-performance proxy. |
 | LDVs – FCEV price comparison | `#legacy-change` [*NLR ATB*](https://atb.nlr.gov/transportation/2024/data) uses lower fuel-cell/H2-storage coefficients than [*Islam et al. (2023)*](https://publications.anl.gov/anlpubs/2023/11/186057.pdf). | Retain the [*NLR ATB coefficients*](https://atb.nlr.gov/transportation/2024/fuel_cell_electric_vehicle_assumptions). In 2025 Mid source data, FCEVs cost less than BEV400 across all LDV classes, reversing that comparison's ranking; do not generalize to every year/scenario/range. |

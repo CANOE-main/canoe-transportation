@@ -35,6 +35,8 @@ from parameterization.road_efficiencies import (
 from parameterization.rating_composition import aggregate_empirical_ratings
 from parameterization.vehicle_reference import attach_catalogue_identities, load_vehicle_reference
 from parameterization.road_fleet_weights import MTO, aggregation_component, load_fleet_aggregation_evidence
+from parameterization.mhdv_weight_calibration import calibrate_mhdv_weights
+from parameterization.road_stocks_and_demands import road_payload_ratios
 from utils import (
     ConfigBundle,
     active_source_keys,
@@ -543,6 +545,8 @@ def prepare_efficiency_rows(
     physical_stock: pd.DataFrame | None = None,
     range_evidence: RangeEvidence | None = None,
     road_utilization=None,
+    write_artifacts: bool = True,
+    apply_energy_calibration: bool = True,
 ) -> EfficiencyPreparation:
     """Offline source-to-schema preparation; no connection or transaction is required."""
     supplied_capacity = (existing_capacity_rows is not None, existing_capacity_contexts is not None,
@@ -818,7 +822,8 @@ def prepare_efficiency_rows(
                 atb.family.eq("ldv" if spec["pathway"] == "ldv" else "mhdv")
             ]
             part = aggregate_atb(
-                selected, weights, tolerance=rules["tolerances"]["weight_sum"]
+                selected, weights,
+                tolerance=rules["tolerances"]["weight_sum"],
             )
             part["region"], part["mode"] = region, mode
             atb_parts.append(part)
@@ -847,6 +852,8 @@ def prepare_efficiency_rows(
     observation_vintage = scenario.periods.existing_vintage(
         min(scenario.periods.base_year, rules["projection_reference_year"])
     )
+    c2a_path, payload_ratios = road_payload_ratios(bundle)
+    paths.append(c2a_path)
     evidence = RoadEfficiencyEvidence(
         ceud=provincial,
         loads=loads,
@@ -857,12 +864,20 @@ def prepare_efficiency_rows(
         base_year=scenario.periods.base_year,
         rules=rules,
         conversions=conversions,
+        payload_ratios=payload_ratios,
         projection_years=tuple(scenario.periods.historical_years(observation_vintage)),
         projection_reference_year=rules["projection_reference_year"],
         cohort_stock=annual_stock.merge(
             relationships.loc[relationships.tech.isin(annual_stock.tech), ["tech", "powertrain"]].drop_duplicates(),
             on="tech", validate="many_to_one"
         ),
+    )
+    truck_fits = (
+        calibrate_mhdv_weights(
+            evidence, atb_audit, stock_components,
+            medium_class_pattern=fleet.rules["medium_trucks"]["atb_class_pattern"],
+        )
+        if scenario.efficiencies.mhdv_weight_calibration else []
     )
     rating_inputs, baseline_inputs = ldv_rating_input_resolvers(
         evidence, classified, rating_audit, rules=rules, composition_variants=composition.variants,
@@ -1080,7 +1095,7 @@ def prepare_efficiency_rows(
     )], ignore_index=True)
     calibration = None
     calibration_rules = None
-    if scenario.efficiencies.ceud_energy_calibration:
+    if apply_energy_calibration and scenario.efficiencies.ceud_energy_calibration:
         from parameterization.build_existing_capacity import physical_stock_for_consumers
         from parameterization.ceud_energy_calibration import calibrate_consumption
         from parameterization.road_utilization import prepare_road_utilization
@@ -1229,7 +1244,8 @@ def prepare_efficiency_rows(
                 for record in records
             )
             continue
-        context = efficiency_context(bundle, components, mode, {**variant, "region": region, "historical_range_aggregation": bool(range_aggregated)}, rules)
+        context_variant = {**variant, "region": region, "historical_range_aggregation": bool(range_aggregated)}
+        context = efficiency_context(bundle, components, mode, context_variant, rules)
         contexts.append(context)
         rows.extend(validate_parameter_rows(Efficiency, records, context, bundle=bundle))
     splits = []
@@ -1243,8 +1259,9 @@ def prepare_efficiency_rows(
                           aggregation_component(bundle, spec["aggregation_role"], region)]
             if spec.get("existing_representative"):
                 components.append((OMEGA, OMEGA_COMPONENT))
+            context_variant = {**variant, "region": region, "blend": blend}
             split_context = efficiency_context(
-                bundle, components, "phev_splits", {**variant, "region": region, "blend": blend}, rules,
+                bundle, components, "phev_splits", context_variant, rules,
             )
             contexts.append(split_context)
             regional_records = []
@@ -1277,6 +1294,8 @@ def prepare_efficiency_rows(
         rules=rules,
     )
     audit.update(variant)
+    if truck_fits:
+        audit["mhdv_weight_calibration"] = truck_fits
     audit["input_evidence"] = input_evidence
     audit["periods"] = scenario.periods.model_dump(mode="json")
     audit["excluded_technologies"] = sorted(
@@ -1354,6 +1373,8 @@ def prepare_efficiency_rows(
         .drop_duplicates()
         .shape[0]
     )
+    if not write_artifacts:
+        return EfficiencyPreparation(rows, splits, assumption, contexts, audit)
     findings = pd.DataFrame(
         sorted(evidence.findings),
         columns=["region", "mode", "powertrain", "year", "finding"],

@@ -183,7 +183,7 @@ def _(alt, figure, inline, mo, pd, representation, table_view, vehicle_class):
             x=alt.X("year:O", title="Calendar year"),
             y=alt.Y("annual_utilization:Q", title="Annual utilization", axis=alt.Axis(format="%")),
             color=alt.Color("case_label:N", title="Charging-duration basis",
-                            legend=alt.Legend(orient="bottom", labelLimit=250, symbolType="stroke")),
+                            legend=alt.Legend(orient="top", direction="horizontal", labelLimit=250, symbolType="stroke")),
             strokeDash=alt.StrokeDash("case_label:N", legend=None),
             tooltip=["archetype:N", "case_label:N", "year:O", alt.Tooltip("annual_utilization:Q", format=".2%")],
         ).properties(width=455, height=245).facet(column=alt.Column("archetype:N", title=None))
@@ -313,7 +313,7 @@ def _(alt, figure, inline, mo, representation, selected, table_view, vehicle_cla
     capacity_plot = alt.Chart(inline(capacity_comparison)).mark_bar().encode(
         x=alt.X("year:O", title="Calendar year"),
         y=alt.Y("share:Q", stack="zero", title="Share", axis=alt.Axis(format="%")),
-        color=alt.Color("archetype:N", title="Archetype", legend=alt.Legend(orient="bottom", labelLimit=340)),
+        color=alt.Color("archetype:N", title="Archetype", legend=alt.Legend(orient="top", direction="horizontal", labelLimit=340)),
         order="archetype:N",
     ).properties(width=455, height=210).facet(column=alt.Column("basis:N", title=None, sort=["Port share", "Rated-GW share"]))
     mo.vstack([

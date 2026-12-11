@@ -18,16 +18,21 @@ $$Q=10^{-6}N d\ell,\qquad \ell=\frac{10^6Q}{Nd}.$$
     This is not an observed load for every make/model, powertrain or trip.
 
 The model expresses the same service using a reviewed capacity-to-activity
-constant $\boldsymbol{a}$ (billion service-km per thousand vehicles per year) and dimensionless
+factor $\boldsymbol{a}_i$ for technology $i$ (billion service-km per thousand vehicles per year) and dimensionless
 annual utilization $\boldsymbol{u}$:
 
-$$Q=\sum_v N_v a u,\qquad u=\frac{D^{backend}_b}{\sum_vN_v a}.$$
+$$Q=\sum_{i,v} N_{i,v} a_i u,\qquad u=\frac{D^{backend}_b}{\sum_{i,v}N_{i,v} a_i}.$$
 
 Each road class uses its own regional service target $D^{backend}_b$ at
 `base_year` $b$. This comes from the selected CEUD observation when $b=t_0$ and
-from the demand projection below when $b>t_0$. The same flat factor applies to
-existing and new vintages. These calculations cover cars, trucks, buses and
-motorcycles.
+from the demand projection below when $b>t_0$. Each build reads the current
+technology C2A values and recomputes the factor for each configured region
+and road class. Existing and new vintages share that regional class factor.
+For example, lowering gasoline medium-truck C2A reduces the service
+available from the retained gasoline fleet at the old utilization. The
+recalibration raises the shared medium-truck factor wherever that fleet
+contributes to base-year service.
+[Medium-truck payload assumption](../assumptions.md#medium_truck_gasoline_payload)
 
 !!! tip "Modeler note: activity uses physical survivors"
     Use retained physical survivors in the denominator. Curve-mode car and truck
@@ -40,6 +45,32 @@ motorcycles.
     assumed stock and C2A. Historical utilization ratios and their mean remain
     audit evidence. Independent validation of load, mileage and future capacity
     requires other observations.
+
+### Gasoline medium-truck C2A sensitivity
+
+What happens when the design payload for gasoline medium trucks falls from
+the class default of 5 tonnes to 4 tonnes? In the Ontario 2025 example, this change
+reduces gasoline capacity-to-activity (C2A) by 20%. With the same surviving
+fleet, full-use capacity falls by 7.6%. Meeting the same demand then requires
+utilization to rise from 1.63% to 1.76% across the class.
+
+![Relative changes in full-use capacity, fitted utilization and freight activity for Ontario medium trucks](../assets/figures/mhdv-weight-calibration-payload.svg)
+
+*Figure mhdv-weight-calibration-payload. Each bar shows the percentage change
+from assigning all medium trucks the common payload. Higher utilization offsets
+part of the gasoline capacity loss. Total freight activity stays at the fitted
+target of 11.17 billion tonne-km per year.*
+
+| Quantity | Meaning |
+| --- | --- |
+| Gasoline full-use C2A | Annual billion tonne-km per thousand gasoline trucks at full utilization. |
+| Fleet service capacity at full use | Sum of surviving trucks times their C2A, in billion tonne-km per year. |
+| Class utilization factor | Fraction of full-use fleet capacity required to meet the service target. |
+| Gasoline service capacity at fitted use | Gasoline C2A times class utilization, in annual billion tonne-km per thousand gasoline trucks. |
+| Fitted total class activity | Annual billion tonne-km supplied by the whole class at fitted utilization. |
+
+The [gasoline payload sensitivity notebook](../insights/mhdv_weight_calibration.py)
+reports the absolute quantities for each region.
 
 ## Age-dependent mileage evidence
 

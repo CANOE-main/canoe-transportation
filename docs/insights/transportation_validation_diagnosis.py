@@ -14,7 +14,7 @@ def _():
     import numpy as np
     from math import ceil, floor
     from validation.transportation_research import load_validation_diagnosis
-    from validation.notebook_figures import identified_chart, source_legend_style
+    from validation.notebook_figures import identified_chart
     from utils import load_config_bundle, load_harmonization_rules
 
     CLASS_LABELS = {
@@ -172,7 +172,7 @@ def _():
     def display_chart(chart):
         return mo.ui.altair_chart(chart, chart_selection=False, legend_selection=False)
 
-    return BUILDS, BUILD_LABELS, CASES, CASE_COLORS, CASE_LABELS, CASE_SHAPES, CLASS_LABELS, STOCK_LABELS, STOCK_ORDER, alt, class_grid, cohort_style_legend, build_cohort_hatching, display_chart, display_table, load_validation_diagnosis, mo, pd, stock_grid, identified_chart, source_legend_style, load_config_bundle, load_harmonization_rules
+    return BUILDS, BUILD_LABELS, CASES, CASE_COLORS, CASE_LABELS, CASE_SHAPES, CLASS_LABELS, STOCK_LABELS, STOCK_ORDER, alt, class_grid, cohort_style_legend, build_cohort_hatching, display_chart, display_table, load_validation_diagnosis, mo, pd, stock_grid, identified_chart, load_config_bundle, load_harmonization_rules
 
 
 @app.cell(hide_code=True)
@@ -477,118 +477,93 @@ def _(CASES, CASE_COLORS, CASE_LABELS, CASE_SHAPES, CLASS_LABELS, alt, diagnosis
             display_table(diagnosis["fleet"]["backend_utilization_source_years"], selection=None, page_size=10),
             display_table(legacy_bounds, selection=None, pagination=False),
         ])})])
-    return calibration, cases, utilization_chart
+    return (utilization_chart,)
 
 
 @app.cell(hide_code=True)
-def _(CASES, CASE_COLORS, CASE_LABELS, CASE_SHAPES, CLASS_LABELS, alt, calibration, cases, class_grid, diagnosis, display_chart, mo, pd, display_table, identified_chart, source_legend_style):
+def liquid_energy_capture():
     from validation.ceud_calibration_diagnostic import load_calibration_diagnostic
-    from validation.transportation_research import energy_calibration_cases
 
     fitted_capture = load_calibration_diagnostic()
+    return (fitted_capture,)
+
+
+@app.cell(hide_code=True)
+def activity_energy_comparison(CLASS_LABELS, alt, class_grid, diagnosis, display_chart, display_table,
+                               fitted_capture, identified_chart, mo, pd, region):
+    from validation.transportation_research import energy_calibration_cases
+
     liquid_results = energy_calibration_cases(diagnosis["fleet"], fitted_capture.frames)
-    liquid_results = liquid_results.loc[liquid_results.region.isin(cases.region.unique())].copy()
-    liquid_results["Class"] = liquid_results.road_class.map(CLASS_LABELS)
-    liquid_results["Point"] = liquid_results.case.replace({**CASE_LABELS, "Backend after energy calibration": "v2.0 after energy calibration"})
-    liquid_results["Energy difference (%)"] = liquid_results.energy_difference_percent
-    liquid_results["Service difference (%)"] = liquid_results.activity_difference_percent
-    liquid_results["Energy"] = liquid_results.energy_pj
-    liquid_results["Service"] = liquid_results.implied_activity_bn
-    liquid_results["Kind"] = "Case"
-    reconciliation_data = cases.assign(Kind="Case", Point=lambda frame: frame.case,
-                                       Service=lambda frame: frame.implied_activity_bn,
-                                       Energy=lambda frame: frame.implied_vehicle_input_pj)
-    point_order = CASES + ["v2.0 after energy calibration"]
-    point_colors = CASE_COLORS + ["#238443"]
-    point_shapes = CASE_SHAPES + ["cross"]
-    reconciliation_data["Energy difference (%)"] = 100 * (reconciliation_data.Energy / reconciliation_data.ceud_secondary_energy_pj - 1)
-    reconciliation_data["Service difference (%)"] = 100 * (reconciliation_data.Service / reconciliation_data.current_base_year_demand_bn - 1)
-    # Symmetric per-class extents keep all four quadrants visible, even for near closure.
-    residual_extents = []
-    for class_name, group in reconciliation_data.groupby("Class"):
-        x_limit = max(1., float(group["Energy difference (%)"].abs().max()) * 1.12)
-        y_limit = max(1., float(group["Service difference (%)"].abs().max()) * 1.12)
-        for sign in [-1, 1]:
-            residual_extents.append({"Class": class_name, "Kind": "Extent",
-                                     "Energy difference (%)": sign * x_limit, "Service difference (%)": sign * y_limit})
-    residual_plot_data = pd.concat([reconciliation_data, pd.DataFrame(residual_extents)], ignore_index=True)
-    residual_x = alt.X("Energy difference (%):Q", title="Energy difference from NRCan CEUD (%)", scale=alt.Scale(zero=False, nice=False))
-    residual_y = alt.Y("Service difference (%):Q", title="Activity difference from projected base-year demand (%)", scale=alt.Scale(zero=False, nice=False))
-    residual_points = alt.Chart().transform_filter(alt.datum.Kind != "Extent").mark_point(filled=True, size=100, strokeWidth=1.5).encode(
-        x=residual_x, y=residual_y,
-        color=alt.Color("Point:N", scale=alt.Scale(domain=point_order, range=point_colors), title=None,
-                        legend=alt.Legend(orient="bottom", columns=2, labelLimit=360, labelFontStyle=source_legend_style())),
-        shape=alt.Shape("Point:N", scale=alt.Scale(domain=point_order, range=point_shapes), title=None,
-                        legend=alt.Legend(orient="bottom", columns=2, labelLimit=360, labelFontStyle=source_legend_style())),
-        stroke=alt.Stroke("Point:N", scale=alt.Scale(domain=point_order, range=point_colors), legend=None),
-        tooltip=["Class:N", "Point:N", alt.Tooltip("utilization:Q", format=".6f"),
-                 alt.Tooltip("Energy difference (%):Q", format="+.4f"), alt.Tooltip("Service difference (%):Q", format="+.4f"),
-                 alt.Tooltip("Energy:Q", title="Total energy (PJ)", format=",.4f"),
-                 alt.Tooltip("Service:Q", title="Total service (billion)", format=",.4f")])
-    residual_bounds = alt.Chart().transform_filter(alt.datum.Kind == "Extent").mark_point(opacity=0).encode(x=residual_x, y=residual_y)
-    zero_energy = alt.Chart().transform_aggregate(groupby=["Class"]).mark_rule(color="#777", strokeDash=[5, 4]).encode(x=alt.datum(0))
-    zero_service = alt.Chart().transform_aggregate(groupby=["Class"]).mark_rule(color="#777", strokeDash=[5, 4]).encode(y=alt.datum(0))
-    total_energy_view = class_grid(alt.layer(residual_bounds, zero_energy, zero_service, residual_points,
-                                           data=residual_plot_data), relative=True).properties(
-                                               title="Reported class total energy: boundary-sensitive comparison")
+    labels = {
+        "Backend before calibration": "Historical mean utilization",
+        "Current backend": "Activity-calibrated utilization",
+        "Backend energy sensitivity": "Total-energy utilization sensitivity",
+        "Backend after energy calibration": "Activity + liquid-energy calibration",
+    }
+    liquid_results = liquid_results.loc[liquid_results.region.eq(region.value)].assign(
+        Class=lambda frame: frame.road_class.map(CLASS_LABELS),
+        Point=lambda frame: frame.case.map(labels),
+        Kind="Case",
+    ).rename(columns={
+        "energy_difference_percent": "Energy gap (%)", "activity_difference_percent": "Activity gap (%)",
+        "energy_pj": "Gasoline/diesel (PJ)", "implied_activity_bn": "Service (bn)",
+    })
+    # Symmetric per-class extents keep all four quadrants visible at near closure.
     liquid_extents = []
     for class_name, group in liquid_results.groupby("Class"):
-        x_limit = max(1., float(group["Energy difference (%)"].abs().max()) * 1.12)
-        y_limit = max(1., float(group["Service difference (%)"].abs().max()) * 1.12)
+        x_limit = max(1., float(group["Energy gap (%)"].abs().max()) * 1.12)
+        y_limit = max(1., float(group["Activity gap (%)"].abs().max()) * 1.12)
         for sign in [-1, 1]:
             liquid_extents.append({"Class": class_name, "Kind": "Extent",
-                                   "Energy difference (%)": sign * x_limit, "Service difference (%)": sign * y_limit})
-    liquid_plot_data = pd.concat([liquid_results, pd.DataFrame(liquid_extents)], ignore_index=True)
-    liquid_x = alt.X("Energy difference (%):Q", title="Liquid-energy difference from fitted CEUD boundary (%)",
-                    scale=alt.Scale(zero=False, nice=False))
-    liquid_points = residual_points.encode(x=liquid_x)
-    liquid_bounds = residual_bounds.encode(x=liquid_x)
-    liquid_energy_view = class_grid(alt.layer(liquid_bounds, zero_energy, zero_service, liquid_points,
-                                            data=liquid_plot_data), relative=True).properties(
-                                                title="Supported gasoline/diesel boundary: production calibration closure")
-    activity_energy_chart = alt.vconcat(total_energy_view, liquid_energy_view, spacing=35).resolve_scale(
-        x="independent", y="independent")
-    activity_energy_chart = identified_chart(activity_energy_chart, "comparison-activity-energy",
-                                            "Activity and energy agreement are separate comparisons")
+                                   "Energy gap (%)": sign * x_limit, "Activity gap (%)": sign * y_limit})
+    chart_data = pd.concat([liquid_results, pd.DataFrame(liquid_extents)], ignore_index=True)
+    liquid_x = alt.X("Energy gap (%):Q", title="Gasoline/diesel energy gap (%)", scale=alt.Scale(zero=False, nice=False))
+    service_y = alt.Y("Activity gap (%):Q", scale=alt.Scale(zero=False, nice=False))
+    point_order = list(labels.values())
+    colors = alt.Scale(domain=point_order, range=["#7d7d7d", "#2166ac", "#b35806", "#238443"])
+    legend = alt.Legend(orient="top", direction="horizontal", columns=2, labelLimit=300, symbolSize=90)
+    historical_mean = alt.datum.Point == labels["Backend before calibration"]
+    points = alt.Chart().transform_filter(alt.datum.Kind == "Case").mark_point(filled=True, strokeWidth=1.6).encode(
+        x=liquid_x, y=service_y,
+        color=alt.Color("Point:N", title="Comparison case", legend=legend, scale=colors),
+        shape=alt.Shape("Point:N", title="Comparison case", legend=legend,
+                        scale=alt.Scale(domain=point_order, range=["circle", "square", "diamond", "cross"])),
+        stroke=alt.Stroke("Point:N", legend=None, scale=colors),
+        fillOpacity=alt.condition(historical_mean, alt.value(0), alt.value(1)),
+        size=alt.condition(historical_mean, alt.value(260), alt.value(82)),
+        tooltip=["Class:N", "Point:N", alt.Tooltip("utilization:Q", title="Annual utilization", format=".6f"),
+                 alt.Tooltip("Energy gap (%):Q", format="+.4f"), alt.Tooltip("Activity gap (%):Q", format="+.4f"),
+                 alt.Tooltip("Gasoline/diesel (PJ):Q", format=",.4f"), alt.Tooltip("Service (bn):Q", format=",.4f")],
+    )
+    bounds = alt.Chart().transform_filter(alt.datum.Kind == "Extent").mark_point(opacity=0).encode(x=liquid_x, y=service_y)
+    zero_energy = alt.Chart().transform_aggregate(groupby=["Class"]).mark_rule(color="#777", strokeDash=[5, 4]).encode(x=alt.datum(0))
+    zero_service = alt.Chart().transform_aggregate(groupby=["Class"]).mark_rule(color="#777", strokeDash=[5, 4]).encode(y=alt.datum(0))
+    activity_energy_chart = identified_chart(
+        class_grid(alt.layer(bounds, zero_energy, zero_service, points, data=chart_data), relative=True),
+        "comparison-activity-energy", "Activity and gasoline/diesel energy after calibration",
+    )
     mo.vstack([mo.md("""
     ## 3. Can the same parameters match both activity and energy?
 
-    **x = energy difference from the declared CEUD fuel boundary (%); y = activity difference from backend projected `base_year` demand (%)**.
-    Differences are `100 × (model / reference − 1)`. Activity uses native CEUD observations
-    indexed by CER real GDP to 2025. Dashed axes meet at **(0, 0)**: simultaneous
-    activity and energy closure. Right means more energy; above means more service. Each class has
-    symmetric axes so all four quadrants remain visible. Tooltips retain total PJ and billion passenger-km
-    or tonne-km. `Service = Σ(stock × c2a × UF)`; `energy = Σ(service / cohort efficiency)`.
-    Energy retains each vehicle source's consumption boundary and counts PHEV blend input once.
-    Embedded charging losses remain in vehicle electricity consumption; no extra charger-loss multiplier is applied.
-    [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) secondary energy has its reported fleet/fuel boundary; unsupported fuels and composition can differ.
-    The upper view compares total energy, whose fuel coverage differs between methods.
-    The lower view restricts the comparison to supported gasoline/diesel energy:
-    the blue square is **v2.0 w/o efficiency calibration** and the green cross is
-    **v2.0 after energy calibration**, computed from final emitted efficiency evidence at
-    unchanged stock, c2a and UF. The green result closes at zero; electricity and other fuels
-    are outside that fitted target. Heavy trucks use the confirmed diesel-only CEUD class total,
-    so their fitted liquid boundary also covers their reported total energy.
-    Legacy liquid-energy splits are unestablished, so legacy appears only in the upper view.
+    Each mark shows a percent gap, calculated as `100 × (model / reference − 1)`.
+    Activity is compared with projected base-year demand. Energy is compared with the
+    supported gasoline/diesel portion of [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm).
+    Heavy trucks use the reviewed diesel-only class total. Right means more energy.
+    Above means more service. The dashed lines meet at simultaneous closure.
 
-    Changing utilization alone scales **both** activity and energy: the aligned backend points follow
-    from that arithmetic. If energy per unit service differs from CEUD,
-    one common UF cannot meet both targets: energy closure necessarily moves activity off its target.
-    The table quantifies the tradeoff. The native legacy point also loses stock between its 2023 calibration
-    and 2025 evaluation, so its service need not close the original activity target.
+    - **Grey circle** uses mean historical utilization from 2017–2019 and 2022–2023.
+    - **Blue square** fits utilization to projected base-year demand, using the baseline efficiencies.
+    - **Orange diamond** tests the utilization required to match reported *total* class energy, then evaluates that case on the gasoline/diesel boundary shown here.
+    - **Green cross** uses the emitted efficiencies from the optional liquid-energy fit, with blue's utilization and activity.
 
-    A gap does not identify an efficiency error by itself. Check fleet composition, occupancy/payload,
-    vehicle efficiency, fuel coverage and energy definitions, as well as the missing legacy input.
-    The optional efficiency adjustment fits liquid energy; it does not independently validate each powertrain.
-    """), display_chart(activity_energy_chart), display_table(cases[[
-        "Class", "case", "implied_vehicle_input_pj", "implied_activity_bn", "energy_difference_percent", "activity_difference_percent",
-        "energy_per_service_pj_per_bn", "ceud_energy_per_service_pj_per_bn",
-    ]].rename(columns={"case": "UF case", "implied_vehicle_input_pj": "Energy (PJ)", "implied_activity_bn": "Service (bn)",
-        "energy_difference_percent": "Energy gap (%)", "activity_difference_percent": "Activity gap (%)",
-        "energy_per_service_pj_per_bn": "PJ / bn service", "ceud_energy_per_service_pj_per_bn": "CEUD PJ / bn service"}), selection=None,
-        pagination=False, label="Passenger and freight units stay separate; energy sensitivity is conditional, legacy energy uses the declared inherited snapshot"),
-        display_table(calibration[["Class", "implemented_utilization", "energy_closing_utilization", "energy_closure_activity_difference_percent"]],
-                    selection=None, pagination=False, label="Backend sensitivity: UF needed for energy closure and resulting historical activity error")])
+    Changing utilization scales service and energy together. The optional fit
+    changes consumption per unit of service, so it can close the covered
+    energy balance while preserving activity. That closure is an accounting
+    check for each covered class.
+    """), display_chart(activity_energy_chart), display_table(liquid_results[[
+        "Class", "Point", "utilization", "Gasoline/diesel (PJ)", "Service (bn)", "Energy gap (%)", "Activity gap (%)",
+    ]].rename(columns={"Point": "Case", "utilization": "Annual utilization"}), selection=None, pagination=False,
+        label="Service is in billion passenger-km or tonne-km as indicated by the class panels.")])
     return activity_energy_chart, fitted_capture
 
 
@@ -622,14 +597,14 @@ def _(BUILDS, BUILD_LABELS, CLASS_LABELS, alt, class_grid, diagnosis, display_ch
     demand_base = alt.Chart().encode(
         x=alt.X("calendar_year:Q", title="Demand calendar year", axis=alt.Axis(format="d", values=demand_years)),
         color=alt.Color("Build:N", scale=alt.Scale(domain=BUILDS, range=["#2166ac", "#7b3294"]), title=None,
-                        legend=alt.Legend(orient="bottom", symbolType="stroke", symbolSize=300)),
+                        legend=alt.Legend(orient="top", direction="horizontal", title="Build", symbolType="stroke", symbolSize=300)),
         y=alt.Y("demand_bn:Q", title="Billion service-km (units in panel)", scale=alt.Scale(zero=True)),
         detail="Build:N", order="calendar_year:Q",
         tooltip=["Class:N", "Build:N", "Status:N", "calendar_year:O", "period:O", "unit:N",
                  alt.Tooltip("demand_bn:Q", format=",.4f"), alt.Tooltip("Growth index:Q", format=".4f")])
     demand_lines = demand_base.mark_line().encode(
         strokeDash=alt.StrokeDash("Build:N", scale=alt.Scale(domain=BUILDS, range=[[1, 0], [7, 3]]), title=None,
-                                  legend=alt.Legend(orient="bottom", symbolType="stroke", symbolSize=300)))
+                                  legend=alt.Legend(orient="top", direction="horizontal", title="Build", symbolType="stroke", symbolSize=300)))
     emitted_points = demand_base.transform_filter(alt.datum.Status == "Emitted model demand").mark_point(filled=True, size=35)
     context_points = demand_base.transform_filter(alt.datum.Status == "2025 growth context; not an emitted period").mark_point(shape="diamond", filled=False, size=70)
     anchor_points = demand_base.transform_filter(alt.datum.Status == "Observed CEUD anchor").mark_point(shape="cross", size=80).encode(color=alt.value("#111"))
@@ -789,9 +764,9 @@ def _(alt, diagnosis, display_chart, mo, pd, display_table, identified_chart):
         x=alt.X("reference_vintage:Q", title="Cost source calendar year", axis=alt.Axis(format="d", tickCount=6)),
         y=alt.Y("Cost:Q", title="Million CAD2020/GW", scale=alt.Scale(zero=True)),
         color=alt.Color("Evidence:N", scale=alt.Scale(domain=["v2.0 backend", "Legacy charger variant (backend UF)"], range=["#2166ac", "#b35806"]),
-                        legend=alt.Legend(orient="bottom", title=None, labelLimit=280, symbolType="stroke", symbolSize=300)),
+                        legend=alt.Legend(orient="top", direction="horizontal", title="Cost series", labelLimit=280, symbolType="stroke", symbolSize=300)),
         strokeDash=alt.StrokeDash("Evidence:N", scale=alt.Scale(domain=["v2.0 backend", "Legacy charger variant (backend UF)"], range=[[1, 0], [7, 3]]),
-                                  legend=alt.Legend(orient="bottom", title=None, labelLimit=280, symbolType="stroke", symbolSize=300)),
+                                  legend=alt.Legend(orient="top", direction="horizontal", title="Cost series", labelLimit=280, symbolType="stroke", symbolSize=300)),
         tooltip=["Class:N", "Evidence:N", "reference_vintage:O", "backend_vintage:O", "scope_status:N", alt.Tooltip("Cost:Q", format=",.2f")],
     ).properties(width=430, height=210).facet(column=alt.Column("Class:N", title=None))
     charging_residual_chart = alt.Chart(harmonized).mark_bar(size=24).encode(

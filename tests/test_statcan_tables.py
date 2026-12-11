@@ -338,9 +338,9 @@ def test_provincial_haul_weights_include_both_directions_and_intraprovinces_once
     request = request_for(bundle, "23-10-0142-01")
     flows = [
         ("Toronto, Ontario", "Quebec", 100.0, 100.0),
-        ("Quebec", "Toronto, Ontario", 600.0, 300.0),
-        ("Hamilton, Ontario", "Toronto, Ontario", 100.0, 100.0),
-        ("Quebec", "Quebec", 600.0, 700.0),
+        ("Quebec", "Toronto, Ontario", 700.0, 300.0),
+        ("Hamilton, Ontario", "Toronto, Ontario", 400.0, 100.0),
+        ("Quebec", "Quebec", 400.0, 700.0),
         ("Alberta", "Manitoba", 100.0, 10000.0),
     ]
     rows = []
@@ -383,27 +383,41 @@ def test_provincial_haul_weights_include_both_directions_and_intraprovinces_once
         (region, direction): 1 for region in ("ON", "QC")
         for direction in ("both", "origin", "destination")
     }
-    for region, daycab_share in (("ON", 0.4), ("QC", 1 / 11)):
-        weights = evidence.heavy_weights(region)
-        assert weights["Class 8 Longhaul Sleeper"] == pytest.approx(1 - daycab_share)
-        assert sum(value for label, value in weights.items() if "DayCab" in label) == pytest.approx(daycab_share)
-        assert sum(weights.values()) == pytest.approx(1)
+    assert evidence.heavy_weights("ON") == pytest.approx({
+        "Class 8 Drayage DayCab": 0.2, "Class 8 Regional DayCab": 0.2, "Class 8 Longhaul Sleeper": 0.6,
+    })
+    assert evidence.heavy_weights("QC") == pytest.approx({
+        "Class 8 Drayage DayCab": 1 / 11, "Class 8 Regional DayCab": 7 / 11, "Class 8 Longhaul Sleeper": 3 / 11,
+    })
 
 
-def test_freight_curb_weight_threshold_and_exact_350_mile_boundary(rules, bundle) -> None:
+def test_freight_curb_weight_threshold_and_exact_distance_boundaries(rules, bundle) -> None:
     mile_to_km = float(load_conversion_factors(bundle)["length"]["mile_to_km"])
-    boundary_km = 350.0 * mile_to_km
+    drayage_limit = 225.0 * mile_to_km
+    regional_limit = 375.0 * mile_to_km
     rows = _freight_long_rows(
-        group="exact",
+        group="exact_drayage_and_weight",
         shipments=10,
         average_weight_kg=1970.0,
-        average_distance_km=boundary_km,
+        average_distance_km=drayage_limit,
+    )
+    rows += _freight_long_rows(
+        group="above_drayage",
+        shipments=10,
+        average_weight_kg=2000.0,
+        average_distance_km=drayage_limit + 1,
+    )
+    rows += _freight_long_rows(
+        group="exact_regional",
+        shipments=10,
+        average_weight_kg=2000.0,
+        average_distance_km=regional_limit,
     )
     rows += _freight_long_rows(
         group="long",
         shipments=10,
         average_weight_kg=2000.0,
-        average_distance_km=boundary_km + 1,
+        average_distance_km=regional_limit + 1,
     )
     rows += _freight_long_rows(
         group="below_weight",
@@ -420,34 +434,39 @@ def test_freight_curb_weight_threshold_and_exact_350_mile_boundary(rules, bundle
     )
 
     by_origin = result.set_index("geography_origin_of_shipments")
-    assert set(by_origin.index) == {"exact", "long"}
-    assert by_origin.loc["exact", "gross_vehicle_weight_kg"] == 14970.0
-    assert by_origin.loc["exact", "haul_class"] == "regional"
-    assert by_origin.loc["long", "haul_class"] == "long_haul"
+    assert by_origin.loc["exact_drayage_and_weight", "gross_vehicle_weight_kg"] == 14970.0
+    assert by_origin.haul_class.to_dict() == {
+        "exact_drayage_and_weight": "drayage",
+        "above_drayage": "regional",
+        "exact_regional": "regional",
+        "long": "long_haul",
+    }
+    assert result["drayage_regional_threshold_km"].unique().tolist() == [drayage_limit]
+    assert result["regional_long_haul_threshold_km"].unique().tolist() == [regional_limit]
     assert result["table_id"].unique().tolist() == ["23-10-0142-01"]
 
 
 def test_freight_haul_distribution_rule_uses_tonne_kilometres(rules, bundle) -> None:
     mile_to_km = float(load_conversion_factors(bundle)["length"]["mile_to_km"])
     rows = _freight_long_rows(
-        group="regional_a",
+        group="drayage",
         shipments=10,
         average_weight_kg=2000.0,
         average_distance_km=100.0,
         tonne_km=100.0,
     )
     rows += _freight_long_rows(
-        group="regional_b",
+        group="regional",
         shipments=10,
         average_weight_kg=2000.0,
-        average_distance_km=200.0,
+        average_distance_km=400.0,
         tonne_km=100.0,
     )
     rows += _freight_long_rows(
         group="long",
         shipments=10,
         average_weight_kg=2000.0,
-        average_distance_km=600.0,
+        average_distance_km=700.0,
         tonne_km=800.0,
     )
 
@@ -465,8 +484,8 @@ def test_freight_haul_distribution_rule_uses_tonne_kilometres(rules, bundle) -> 
 
     assert distribution["aggregation"] == "sum"
     assert distribution["normalization"] == "share_of_total_tonne_kilometres"
-    assert shares.to_dict() == {"long_haul": 0.8, "regional": 0.2}
-    assert result["haul_class"].value_counts(normalize=True)["regional"] == 2 / 3
+    assert shares.to_dict() == {"drayage": 0.1, "long_haul": 0.8, "regional": 0.1}
+    assert result["haul_class"].value_counts(normalize=True)["regional"] == 1 / 3
 
     row_count_rules = {
         **rules,

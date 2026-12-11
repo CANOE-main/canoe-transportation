@@ -75,6 +75,7 @@ road_utilization:
   vkt_schedules: false
 
 efficiencies:
+  mhdv_weight_calibration: false
   ceud_energy_calibration: false  # Optional CEUD-reported liquid-energy fit; no default promotion.
   atb_trajectory: Mid
 

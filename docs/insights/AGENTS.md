@@ -69,6 +69,7 @@ Use this map for retrieval; update it when a notebook's responsibility changes.
 | --- | --- |
 | [vehicle_population_diagnosis.py](vehicle_population_diagnosis.py) | Mapping, unresolved identities, composition and retention; distinguish mapped support from full-fleet representativeness. |
 | [ldv_efficiency_diagnosis.py](ldv_efficiency_diagnosis.py) | Ratings, empirical composition, ranges and the consumption-to-parameter bridge; label proxies and reference alternatives. |
+| [mhdv_weight_calibration.py](mhdv_weight_calibration.py) | Medium/heavy diesel weight calibration, the effect on investment and efficiency, and the medium-truck gasoline payload and utilization sensitivity. |
 | [stock_cohort_diagnosis.py](stock_cohort_diagnosis.py) | Acquisitions, stock calibration and cohort allocation; distinguish surviving stock from installed-equivalent capacity. |
 | [vehicle_cost_diagnosis.py](vehicle_cost_diagnosis.py) | Source price bases, fleet/range and age aggregation, and conversion to model service costs. |
 | [transportation_validation_diagnosis.py](transportation_validation_diagnosis.py) | Fleet, utilization, activity/energy, demand timing and charger checks; qualify what each comparison validates. |

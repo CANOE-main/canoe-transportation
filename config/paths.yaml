@@ -207,6 +207,20 @@ artifacts:
     producers: [validation.ldv_efficiency_diagnostic, marimo.export]
     consumers: [reviewers]
     validation_surfaces: [validation.ldv_efficiency_diagnostic.load_diagnostic]
+  mhdv_weight_calibration_notebook:
+    path: docs/insights/mhdv_weight_calibration.py
+    layer: documentation
+    owner: validation.mhdv_weight_calibration_diagnostic
+    producers: [reviewers]
+    consumers: [reviewers, scripts.export_documentation_figures]
+    validation_surfaces: [marimo.check]
+  mhdv_weight_calibration_diagnostic:
+    path: outputs/validation/mhdv_weight_calibration.json
+    layer: output_validation
+    owner: validation.mhdv_weight_calibration_diagnostic
+    producers: [validation.mhdv_weight_calibration_diagnostic]
+    consumers: [docs.insights.mhdv_weight_calibration]
+    validation_surfaces: [validation.mhdv_weight_calibration_diagnostic.load_diagnostic]
   statcan_ldv_composition:
     path: inputs/1_interim/fetched_statcan_transport
     layer: interim
@@ -220,7 +234,7 @@ artifacts:
     layer: output_validation
     owner: validation.notebook_evidence
     producers: [build_transport.build_from_scenario]
-    consumers: [validation.vehicle_stock_diagnostic, validation.ldv_efficiency_diagnostic, reviewers]
+    consumers: [validation.vehicle_stock_diagnostic, validation.ldv_efficiency_diagnostic, docs.insights.mhdv_weight_calibration, reviewers]
     validation_surfaces: [validation.notebook_evidence.load_notebook_evidence]
   vehicle_stock_notebook:
     path: docs/insights/vehicle_population_diagnosis.py
@@ -550,7 +564,7 @@ artifacts:
     layer: interim
     owner: parameterization.build_efficiencies
     producers: [parameterization.build_efficiencies.prepare_efficiency_rows]
-    consumers: [parameterization.build_efficiencies, validation.ldv_efficiency_diagnostic, reviewers]
+    consumers: [parameterization.build_efficiencies, validation.ldv_efficiency_diagnostic, validation.mhdv_weight_calibration_diagnostic, reviewers]
     validation_surfaces: [parameterization.build_efficiencies.aggregate_consumption_period, parameterization.build_efficiencies.validate_efficiency_outputs, parameterization.rating_composition.aggregate_empirical_ratings]
   efficiencies_processed:
     path: inputs/2_processed/efficiencies

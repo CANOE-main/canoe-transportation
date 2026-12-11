@@ -175,9 +175,12 @@ def test_population_year_override_requires_a_positive_integer(tmp_path: Path, va
     "validation_charging_nhts_uncontrolled", "validation_energy_calibration",
     "validation_energy_calibration_regions",
 ])
-def test_standard_presets_share_population_evidence_defaults(scenario_name: str) -> None:
+def test_standard_presets_select_reviewed_fleet_weights(scenario_name: str) -> None:
     bundle = load_config_bundle(f"config/scenarios/{scenario_name}.yaml", repo_root=REPO_ROOT)
     assert bundle.scenario.existing_capacity.vehicle_population_year == bundle.scenario.periods.base_year
+    efficiencies = bundle.scenario.efficiencies
+    assert "mhdv_weight_calibration" in efficiencies.model_fields_set
+    assert efficiencies.mhdv_weight_calibration is False
     sources = bundle.scenario.aggregation_sources
     for region in {"ON", "QC", *bundle.scenario.geography.regions}:
         assert sources.source_for("medium_trucks", region) == "ontario_ministry_transport_vehicle_population"

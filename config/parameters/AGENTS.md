@@ -12,7 +12,7 @@ parameter builder, insertion boundary and tests.
 | --- | --- |
 | [source_normalization.yaml](source_normalization.yaml) | Source layouts, columns, selectors, filters, normalization and interim audit files for the fetching adapters. |
 | [fleet_stock_and_activity.yaml](fleet_stock_and_activity.yaml) | Reviewed manual-table selectors, vehicle mappings and aggregation, stocks, demand, utilization and lifetimes. |
-| [vehicle_efficiency_and_emissions.yaml](vehicle_efficiency_and_emissions.yaml) | Fuel/electricity consumption, PHEV treatment, optional CEUD energy calibration and vehicle-cycle emissions. |
+| [vehicle_efficiency_and_emissions.yaml](vehicle_efficiency_and_emissions.yaml) | Fuel/electricity consumption, PHEV treatment, optional truck weight and CEUD energy calibration, and vehicle-cycle emissions. |
 | [transport_costs.yaml](transport_costs.yaml) | Investment, maintenance and operating-cost conventions. |
 | [charging_and_range_representation.yaml](charging_and_range_representation.yaml) | Aggregate/explicit charger infrastructure, hourly charging and LDV electric-range representation. |
 | [transport_diagnostic_controls.yaml](transport_diagnostic_controls.yaml) | Opt-in comparison references, notebook preparation and shared diagnostic presentation controls. These do not become production modeling assumptions. |

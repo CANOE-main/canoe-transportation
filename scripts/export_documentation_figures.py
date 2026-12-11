@@ -16,7 +16,7 @@ import tempfile
 import altair as alt
 import yaml
 
-from utils import file_sha256
+from utils import file_sha256, write_text_atomic
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -98,7 +98,7 @@ def notebook_evidence(name, definitions):
                 "configuration_fingerprints": {path.resolve().relative_to(ROOT).as_posix(): file_sha256(path) for path in configuration}}
     if name == "vehicle_population_diagnosis":
         return {"capture": definitions["evidence"]["build_metadata"]}
-    if name == "ldv_efficiency_diagnosis":
+    if name in {"ldv_efficiency_diagnosis", "mhdv_weight_calibration"}:
         return {"diagnostic_summary": definitions["diagnostic"].summary,
                 "display_settings": definitions["composition_view"]}
     if name == "charger_infrastructure_diagnosis":
@@ -115,17 +115,24 @@ def notebook_module(name):
     return module, path
 
 
-def export(groups):
+def export(groups, figure_ids=()):
     groups = set(groups)
+    selected = set(figure_ids)
     if "notebooks" in groups:
         groups.add("infrastructure")
     paths = yaml.safe_load((ROOT / "config/paths.yaml").read_text(encoding="utf-8"))["artifacts"]
     selections_path = ROOT / "config/parameters/documentation.yaml"
-    settings = yaml.safe_load(selections_path.read_text(encoding="utf-8"))["publication_figures"]
+    documentation = yaml.safe_load(selections_path.read_text(encoding="utf-8"))
+    settings = documentation["publication_figures"]
     destination = ROOT / paths["documentation_assets"]["path"]
     destination.mkdir(parents=True, exist_ok=True)
     manifest_path = destination / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {"figures": {}}
+    # Published identities can be refreshed without opening unrelated captures.
+    # For brand-new identities the caller selects the owning group.
+    if selected and all(manifest["figures"].get(name, {}).get("group") for name in selected):
+        owners = {manifest["figures"][name]["group"] for name in selected}
+        groups &= owners | {"notebooks", "infrastructure", "mhdv_weights"}
     manifest.update(version=2, exported_at=datetime.now(UTC).isoformat(), selections_sha256=file_sha256(selections_path),
                     exporter_sha256=file_sha256(Path(__file__)),
                     revision=subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
@@ -140,17 +147,21 @@ def export(groups):
         data = chart.to_dict(validate=True)
         meta = data.get("usermeta", {})
         identity = meta.get("figure_id", "")
+        if selected and identity not in selected:
+            return
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity) or not meta.get("analytical_title"):
             raise ValueError(f"Chart lacks its notebook figure identity/title: {generator}")
         if identity in seen:
             raise ValueError(f"Duplicate exported figure identity: {identity}")
         previous = manifest["figures"].get(identity)
         if previous and previous["generator"] != generator:
-            # The approved notebook merge preserves this one publication identity.
-            if (identity, previous["generator"], generator) != (
-                "charging-profile-1", "docs/insights/charging_profile_diagnosis.py",
-                "docs/insights/ldv_charging_diagnosis.py",
-            ):
+            # Approved notebook moves keep the public figure identities stable.
+            if (identity, previous["generator"], generator) not in {
+                ("charging-profile-1", "docs/insights/charging_profile_diagnosis.py",
+                 "docs/insights/ldv_charging_diagnosis.py"),
+                ("ldv-eff-8-medium-trucks-incumbents-mj-vkm", "docs/insights/ldv_efficiency_diagnosis.py",
+                 "docs/insights/mhdv_weight_calibration.py"),
+            }:
                 raise ValueError(f"Figure identity belongs to another notebook: {identity}")
         seen.add(identity)
         file = staging_path / f"{identity}.svg"
@@ -178,14 +189,20 @@ def export(groups):
              {"capture": evidence, "chart_owner": {"path": helper.relative_to(ROOT).as_posix(), "sha256": file_sha256(helper)}},
              {"function": function.__name__, "arguments": selections, "selected_figure_ids": selected_ids})
 
-    if "notebooks" in groups or "infrastructure" in groups:
+    if groups & {"notebooks", "infrastructure", "mhdv_weights"}:
         import marimo as mo
         original = mo.ui.altair_chart
         for name, prefixes in settings["notebooks"].items():
-            is_infrastructure = name == "charger_infrastructure_diagnosis"
-            if "notebooks" not in groups and not is_infrastructure:
+            active_group = {
+                "charger_infrastructure_diagnosis": "infrastructure",
+                "mhdv_weight_calibration": "mhdv_weights",
+            }.get(name, "notebooks")
+            if active_group not in groups:
                 continue
-            active_group = "infrastructure" if is_infrastructure else "notebooks"
+            if selected:
+                prefixes = [p for p in prefixes if any(matches(identity, p) for identity in selected)]
+                if not prefixes:
+                    continue
             captured = {}
             captured_controls = {}
             active_prefixes = prefixes
@@ -208,7 +225,9 @@ def export(groups):
                 for identity in captured:
                     captured_controls[identity] = notebook_controls(definitions)
                 for view in settings.get("notebook_views", {}).get(name, []):
-                    active_prefixes = view["figure_prefixes"]
+                    active_prefixes = [p for p in view["figure_prefixes"] if p in prefixes]
+                    if not active_prefixes:
+                        continue
                     previous = set(captured)
                     if name == "stock_cohort_diagnosis":
                         overrides = {"lineage_basis": mo.ui.dropdown(
@@ -245,8 +264,15 @@ def export(groups):
                         local_helpers.add(source)
             evidence["local_callable_files"] = {path.relative_to(ROOT).as_posix(): file_sha256(path) for path in sorted(local_helpers)}
             for chart in captured.values():
-                save(chart, path.relative_to(ROOT).as_posix(), evidence,
-                     {"notebook_controls": captured_controls[chart.usermeta["figure_id"]], "selected_id_prefixes": prefixes,
+                identity = chart.usermeta["figure_id"]
+                chart_evidence = (
+                    {"capture": definitions["metadata"], "local_callable_files": evidence["local_callable_files"]}
+                    if name == "mhdv_weight_calibration" and identity.startswith("mhdv-weight-calibration-") else evidence
+                )
+                if identity == "charger-explicit-utilization":
+                    chart_evidence = {**chart_evidence, "battery_evidence": definitions["representation"].battery.metadata}
+                save(chart, path.relative_to(ROOT).as_posix(), chart_evidence,
+                     {"notebook_controls": captured_controls[identity], "selected_id_prefixes": prefixes,
                       "selection_note": "Actual selector values from the executed notebook; plotted domains below identify which values enter this figure."})
 
     if "cost" in groups:
@@ -263,7 +289,7 @@ def export(groups):
             (range_cost_chart, {"region": s["region"], "mode": s["mode"]}),
         ]:
             save_function(function, diagnostic, "docs/insights/vehicle_cost_diagnosis.py", diagnostic.metadata, s["figure_ids"], **arguments)
-        if missing := set(s["figure_ids"]) - seen:
+        if not selected and (missing := set(s["figure_ids"]) - seen):
             raise ValueError(f"Requested cost figures were not produced: {sorted(missing)}")
 
     if "calibration" in groups:
@@ -276,7 +302,7 @@ def export(groups):
                  {"capture": diagnostic.metadata, "chart_owner": {"path": helper.relative_to(ROOT).as_posix(), "sha256": file_sha256(helper)}},
                  settings["calibration"])
 
-    if "fleet" in groups:
+    if "fleet" in groups and (not selected or documentation["fleet_100"]["figure_id"] in selected):
         active_group = "fleet"
         from validation.documentation_support import load_evidence, fleet_100_chart
         evidence = load_evidence()
@@ -288,7 +314,7 @@ def export(groups):
             "file": table.name, "sha256": file_sha256(table), "rows": len(evidence.shares),
         }
 
-    if "nonroad" in groups:
+    if "nonroad" in groups and (not selected or documentation["nonroad"]["figure_id"] in selected):
         active_group = "nonroad"
         from validation.documentation_support import load_nonroad_evidence, nonroad_efficiency_chart
         evidence = load_nonroad_evidence()
@@ -347,27 +373,32 @@ def export(groups):
 
     # Publish only after every requested group succeeds. Remove only stale files
     # whose previous manifest explicitly assigned them to these notebooks.
+    if missing := selected - seen:
+        raise ValueError(f"Requested figures were not produced: {sorted(missing)}")
     for identity, previous in list(manifest["figures"].items()):
-        if previous.get("group") in groups and identity not in seen:
+        if not selected and previous.get("group") in groups and identity not in seen:
             stale = (destination / previous["file"]).resolve()
             if not stale.is_relative_to(destination.resolve()) or stale.suffix != ".svg":
                 raise ValueError("Unsafe stale publication asset path")
             stale.unlink(missing_ok=True)
             del manifest["figures"][identity]
+    # Same-directory replacements inherit the publication directory's access on
+    # Windows. Moving files from TemporaryDirectory would keep its private ACL.
     for file in staging_path.iterdir():
-        file.replace(destination / file.name)
-    staged_manifest = staging_path / "manifest.json"
-    staged_manifest.write_text(json.dumps(manifest, indent=2, default=str) + "\n", encoding="utf-8")
-    staged_manifest.replace(manifest_path)
+        with file.open(encoding="utf-8", newline="") as contents:
+            write_text_atomic(contents.read(), destination / file.name, newline="")
+    write_text_atomic(json.dumps(manifest, indent=2, default=str) + "\n", manifest_path)
     staging.cleanup()
     print(manifest_path, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--groups", nargs="+", choices=["notebooks", "cost", "calibration", "fleet", "nonroad", "comparison", "charging", "infrastructure"],
-                        default=["notebooks", "cost", "calibration", "fleet", "nonroad", "comparison", "charging", "infrastructure"])
-    export(parser.parse_args().groups)
+    parser.add_argument("--groups", nargs="+", choices=["notebooks", "cost", "calibration", "fleet", "nonroad", "comparison", "charging", "infrastructure", "mhdv_weights"],
+                        default=["notebooks", "cost", "calibration", "fleet", "nonroad", "comparison", "charging", "infrastructure", "mhdv_weights"])
+    parser.add_argument("--figure-ids", nargs="+", help="Refresh only these publication figures within the selected groups")
+    arguments = parser.parse_args()
+    export(arguments.groups, arguments.figure_ids or ())
 
 
 if __name__ == "__main__":

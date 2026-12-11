@@ -745,23 +745,27 @@ def build_freight_candidates(
         raise StatCanSourceError("Unsupported freight gross-weight boundary policy")
     pivoted = pivoted[pivoted["gross_vehicle_weight_kg"] >= threshold].copy()
 
-    distance_boundary_km = (
-        float(freight_rules["regional_long_haul_threshold_miles"]) * mile_to_km
-    )
+    drayage_limit_miles = float(freight_rules["drayage_regional_threshold_miles"])
+    regional_limit_miles = float(freight_rules["regional_long_haul_threshold_miles"])
+    if not 0 < drayage_limit_miles < regional_limit_miles < np.inf:
+        raise StatCanSourceError("Freight distance boundaries must be finite, positive and ordered")
     boundary_assignment = str(freight_rules["exact_boundary_assignment"])
-    if boundary_assignment == "regional":
-        regional = pivoted["average_shipment_distance_km"] <= distance_boundary_km
-    elif boundary_assignment == "long_haul":
-        regional = pivoted["average_shipment_distance_km"] < distance_boundary_km
-    else:
+    if boundary_assignment != "shorter_haul":
         raise StatCanSourceError(
             f"Unknown exact freight boundary assignment: {boundary_assignment}"
         )
-    pivoted["haul_class"] = np.where(regional, "regional", "long_haul")
-    pivoted["distance_boundary_miles"] = float(
-        freight_rules["regional_long_haul_threshold_miles"]
+    drayage_limit_km, regional_limit_km = drayage_limit_miles * mile_to_km, regional_limit_miles * mile_to_km
+    # Compare total km at the equivalent threshold to avoid rounding a bin-edge mean.
+    pivoted["haul_class"] = np.select(
+        [pivoted[distance].le(drayage_limit_km * pivoted[shipments]),
+         pivoted[distance].le(regional_limit_km * pivoted[shipments])],
+        ["drayage", "regional"],
+        default="long_haul",
     )
-    pivoted["distance_boundary_km"] = distance_boundary_km
+    pivoted["drayage_regional_threshold_miles"] = drayage_limit_miles
+    pivoted["drayage_regional_threshold_km"] = drayage_limit_km
+    pivoted["regional_long_haul_threshold_miles"] = regional_limit_miles
+    pivoted["regional_long_haul_threshold_km"] = regional_limit_km
     pivoted["exact_boundary_assignment"] = boundary_assignment
     pivoted["assumed_truck_curb_weight_kg"] = float(
         freight_rules["assumed_truck_curb_weight_kg"]

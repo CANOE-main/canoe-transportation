@@ -27,7 +27,7 @@ from parameterization.road_stocks_and_demands import (
     derive_road_annual_utilization,
     flat_road_capacity_factor_records,
     mean_age_utilization_for_period,
-    reconcile_road_capacity_to_activity,
+    load_road_capacity_to_activity,
 )
 from utils import (
     ConfigBundle,
@@ -630,9 +630,7 @@ def prepare_road_utilization(
     }
     if set(stock) != road_classes:
         raise ValueError("CEUD activity and stock selectors do not cover the same road classes")
-    manual_file = resolve_input_path(bundle, "manual", factor_rules["manual_file"])
     technology_file = resolve_input_path(bundle, "template", "technology.csv")
-    manual = pd.read_csv(manual_file, usecols=["category", "sub_category", "units", "c2a", "notes"])
     technology = pd.read_csv(technology_file) if technology is None else technology.copy()
     if scenario.road_utilization.vkt_schedules and lifetime_preparation is None:
         raise ValueError("VKT schedules require matching prepared lifetime batches")
@@ -649,10 +647,7 @@ def prepare_road_utilization(
         selected_stock_keys.add(key)
         if row.capacity > 0 and row.vintage not in scenario.periods.existing:
             raise ValueError(f"Existing road utilization vintage is outside the scenario: {key}")
-    expanded = reconcile_road_capacity_to_activity(
-        manual, technology, road_classes=road_classes,
-        activity_units={name: selector["units"] for name, selector in activity.items()},
-    )
+    manual_file, expanded, c2a_by_class = load_road_capacity_to_activity(bundle, technology=technology)
     assumption_dataset = _assumption_dataset(manual_file, technology_file)
     regions = list(scenario.geography.regions)
     output_regions = {demand_rules["region_output_map"].get(region, region) for region in regions}
@@ -682,7 +677,6 @@ def prepare_road_utilization(
         observations=int(factor_rules["baseline_observations"]),
         excluded_years=list(factor_rules["excluded_years"]),
     )
-    c2a_by_class = expanded.drop_duplicates("category").set_index("category")["c2a"].to_dict()
     annual = derive_road_annual_utilization(
         provincial, regions=regions, years=years,
         activity_series=activity, stock_series=stock,

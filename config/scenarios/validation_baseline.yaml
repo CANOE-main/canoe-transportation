@@ -54,7 +54,7 @@ aggregation_sources:
   medium_trucks:  # Medium-truck class and vocation weights.
     "ON": ontario_ministry_transport_vehicle_population
     other: ontario_ministry_transport_vehicle_population
-  heavy_truck_haul:  # Heavy-truck day/sleeper-cab weights.
+  heavy_truck_haul:  # Heavy-truck shares for drayage day cabs, regional day cabs and long-haul sleepers.
     "ON": statcan_transport_tables
     other: statcan_transport_tables
 
@@ -86,6 +86,7 @@ road_utilization:
   vkt_schedules: false
 
 efficiencies:
+  mhdv_weight_calibration: false
   ceud_energy_calibration: false  # Optional CEUD-reported liquid-energy fit; no default promotion.
   atb_trajectory: Mid  # Advanced | Conservative | Mid
 

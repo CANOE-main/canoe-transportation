@@ -105,8 +105,10 @@ production duration reference.
 
 ![MHDV utilization reference and sensitivities](../assets/figures/charger-explicit-utilization.svg)
 
-*Figure charger-explicit-utilization. The MHDV duration reference is production;
-battery-energy alternatives expose sensitivity to a different throughput basis.*
+*Figure charger-explicit-utilization. Table 19 supplies the session lengths
+used in production. The 60% and 75% curves use the time needed to deliver that
+fraction of the pooled truck battery at rated power. Daily vehicle counts and
+operating days are the same in all three cases.*
 
 ## Power shares constrain the charger mix
 

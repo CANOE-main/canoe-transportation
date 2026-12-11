@@ -84,7 +84,7 @@ def select_subset(frame: pd.DataFrame, label: str, seasons: dict[str, list[int]]
 def _strategy_color(title: str = "Charging strategy"):
     return alt.Color("strategy_label:N", title=title,
                      scale=alt.Scale(domain=list(STRATEGIES.values()), range=STRATEGY_COLORS),
-                     legend=alt.Legend(orient="bottom", direction="horizontal", columns=3))
+                     legend=alt.Legend(orient="top", direction="horizontal", columns=3))
 
 
 def diurnal_chart(diagnostic: LdvChargingDiagnostic, subset: str, scale: str, width: int, height: int):
@@ -117,7 +117,7 @@ def behavior_chart(diagnostic: LdvChargingDiagnostic, subset: str, width: int, h
     curve = curve.melt(id_vars=["survey_label", "strategy_label", "local_hour"], value_vars=columns,
                        var_name="metric", value_name="relative")
     curve["metric"] = curve.metric.str.removesuffix("_unit_mean").map(METRICS)
-    legend = alt.Legend(orient="bottom", direction="horizontal", columns=3,
+    legend = alt.Legend(orient="top", direction="horizontal", columns=3,
                         symbolType="stroke", symbolSize=400, symbolStrokeWidth=3)
     base = alt.Chart(curve).mark_line(strokeWidth=2.1, point=alt.OverlayMarkDef(size=15, filled=True)).encode(
         x=alt.X("local_hour:Q", title="Toronto local hour", scale=alt.Scale(domain=[0, 23]),
@@ -147,7 +147,7 @@ def week_chart(diagnostic: LdvChargingDiagnostic, start: str, width: int, height
         x=alt.X("elapsed_hour:Q", title="Physical hour from selected local midnight"),
         y=alt.Y("relative:Q", title="Profile / own full-year mean"),
         color=alt.Color("metric:N", title="Profile", scale=alt.Scale(domain=list(METRICS.values()), range=METRIC_COLORS),
-                        legend=alt.Legend(orient="bottom", direction="horizontal", columns=3)),
+                        legend=alt.Legend(orient="top", direction="horizontal", columns=3)),
         detail="metric:N", order="elapsed_hour:Q",
         tooltip=["timestamp_local:N", "metric:N", alt.Tooltip("relative:Q", format=".3f")],
     ).properties(width=width, height=height).facet(

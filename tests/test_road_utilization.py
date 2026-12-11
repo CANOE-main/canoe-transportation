@@ -10,7 +10,9 @@ import pytest
 from canoe_schema.v4_0 import ExistingCapacity, LifetimeProcess, LifetimeSurvivalCurve, LifetimeTech
 
 from parameterization.build_lifetime_parameters import LifetimePreparation
+from parameterization.road_stocks_and_demands import load_road_capacity_to_activity
 from parameterization.road_utilization import (
+    calibrate_base_year_activity,
     prepare_road_utilization,
     validate_age_artifact,
     validate_road_utilization,
@@ -412,10 +414,47 @@ def test_all_road_utilization_closes_base_year_service_on_physical_stock(isolate
             assert "cer_canadas_energy_future" in {contributor.source_key for contributor in context.contributors}
 
 
+def test_edited_gasoline_c2a_refits_regional_medium_truck_utilization(tmp_path):
+    bundle = load_config_bundle("config/scenarios/default.yaml")
+    manual_path, original, defaults = load_road_capacity_to_activity(bundle)
+    category = "medium_trucks"
+    base_year = bundle.scenario.periods.base_year
+    demand = load_harmonization_rules(bundle, "road_stocks_and_demands")["demand"]
+    regions = [demand["region_output_map"].get(region, region) for region in bundle.scenario.geography.regions]
+    target = pd.DataFrame({
+        "region": regions, "road_class": category, "year": base_year,
+        "activity_bn": 2.0, "stock_k_vehicles": 100.0,
+    })
+    stock = pd.DataFrame([
+        {"region": region, "tech": tech, "capacity": capacity}
+        for region in regions
+        for tech, capacity in [("T_MDV_T_GSL_EX", 40.0), ("T_MDV_T_DSL_EX", 60.0)]
+    ])
+    manual = pd.read_csv(manual_path)
+    override = manual.category.eq(category) & manual.sub_category.eq("gasoline")
+    manual.loc[override, "c2a"] = 0.70 * defaults[category]
+    manual.to_csv(tmp_path / manual_path.name, index=False)
+    paths = bundle.paths.model_copy(update={
+        "inputs": bundle.paths.inputs.model_copy(update={"manual": str(tmp_path)}),
+    })
+    _, revised, _ = load_road_capacity_to_activity(replace(bundle, paths=paths))
+    selected_pairs = {(region, category) for region in regions}
+    baseline = target[["region", "road_class"]].assign(utilization=0.0)
+    _, before = calibrate_base_year_activity(
+        baseline, target, stock, original, selected_pairs=selected_pairs, base_year=base_year,
+    )
+    _, after = calibrate_base_year_activity(
+        baseline, target, stock, revised, selected_pairs=selected_pairs, base_year=base_year,
+    )
+    expected_denominator = defaults[category] * (60.0 + 40.0 * 0.70)
+    assert set(after.region) == set(regions)
+    assert (after.utilization > before.utilization).all()
+    assert after.utilization.to_numpy() == pytest.approx([2.0 / expected_denominator] * len(regions))
+    assert after.modelled_activity_bn.to_numpy() == pytest.approx(after.target_activity_bn.to_numpy())
+
+
 @pytest.mark.parametrize("defect", ["missing", "duplicate", "nonfinite", "infeasible"])
 def test_projected_activity_calibration_rejects_invalid_target(defect):
-    from parameterization.road_utilization import calibrate_base_year_activity
-
     annual = pd.DataFrame([{"region": "ON", "road_class": "cars", "year": 2025,
                             "activity_bn": 2., "stock_k_vehicles": 1.}])
     if defect == "missing":

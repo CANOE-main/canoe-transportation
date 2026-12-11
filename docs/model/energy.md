@@ -7,42 +7,47 @@ the compatible load before calculating service efficiency.
 ## From rated configurations to fleet consumption
 
 [*NRCan Ratings*](https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64)
-describe tested configurations, not actual Canadian driving. Reviewed canonical
-families connect eligible configurations to [*Ontario MTO*](https://data.ontario.ca/dataset/vehicle-population-data) survivors or [*Transport Canada iZEV*](https://open.canada.ca/data/en/dataset/42986a95-be23-436e-af15-7c6bf292a2e1) acquisition
-records. Distinct-trim medians prevent a family with many catalogue variants from
-receiving many copies of its empirical count. Unsupported composition uses the
-documented hierarchical catalogue fallback, with coverage retained.
+describe the configurations offered in each model year. Estimating consumption
+for a fleet also requires knowing how common each vehicle family is. The
+backend pairs catalogue ratings with counts from [*Ontario MTO*](https://data.ontario.ca/dataset/vehicle-population-data)
+registrations or [*Transport Canada iZEV*](https://open.canada.ca/data/en/dataset/42986a95-be23-436e-af15-7c6bf292a2e1)
+acquisition records.
 
 ### Empirical composition and matching
 
-Matching proceeds within a vehicle class, model year and powertrain/range cohort.
-Reviewed make/model descriptions connect MTO FIT_ACTIVE counts to canonical
-families; eligible target-year NRCan configurations provide the consumption
-ratings. MTO has no observed powertrain field, so gasoline-compatible catalogue
-configurations establish the eligible gasoline match. MTO counts must not be
-described as observed gasoline, HEV or electric market shares.
+The gasoline car catalogue gives a starting point. Within each size class and
+model year, each make/model family contributes one value, the median consumption
+of its distinct eligible trims. A family with many listed trims still receives
+one vote in the catalogue distribution.
 
-For PHEV and BEV cohorts, iZEV acquisition/request records supply the eligible
-family composition and the configured range assignment. These counts are matched
-to target-year ratings, including explicitly recorded proxy windows where
-own-year composition is insufficient. Reusing a later supported composition
-window for an older vintage is an assumption, not a historical registration
-observation. The range labels below identify model representations; they are
-not statements that every matched vehicle has exactly that rated range.
+![Distribution of rated gasoline car consumption by size class and model year](../assets/figures/ldv-eff-1-gasoline-l-100-km.svg)
 
-Within each supported family, distinct eligible trims first produce a median
-consumption. The family's empirical count is then allocated once to that median.
-Class consumption averages these family medians using normalized count weights;
-outer size-class weights subsequently form the car or light-truck cohort. Where
-composition cannot support a match, the documented distinct-trim, family and
-cohort medians remain visible alongside the coverage denominator.
+*Figure ldv-eff-1-gasoline-l-100-km. Dots show family medians in L/100 km.
+Boxes span the middle half of those values and whiskers span their full range.
+The black diamond marks the mean across families and the red cross marks the
+median. Asterisks mark model years after the 2023 projection anchor.*
+
+Composition weighting gives more influence to families with more matched
+vehicles. For gasoline, reviewed make/model descriptions link fit-active MTO
+registrations to eligible target-year ratings. MTO does not record powertrain,
+so eligibility comes from the catalogue. Within a size class, each matched
+family's share of the selected count weights its median consumption. The
+backend then combines size classes using stock weights. Where empirical
+support is absent, the catalogue median provides the fallback.
 
 ![Gasoline car composition matched to NRCan consumption](../assets/figures/ldv-eff-2-gasoline.svg)
 
-*Figure ldv-eff-2-gasoline. The car view compares eligible catalogue families,
-matched empirical descriptions, the catalogue fallback median and the production
-estimate within each size class/model year. Marker sizes show count weights,
-not catalogue frequency.*
+*Figure ldv-eff-2-gasoline. Grey circles show catalogue family medians in
+MJ/vehicle-km. Orange circles show matched descriptions, sized by share of
+the selected count within that class and year. The distance between the blue
+diamond (catalogue fallback) and the red cross (production estimate) shows how
+much weighting changes consumption.*
+
+For plug-in hybrids and battery-electric vehicles, iZEV acquisition records
+supply the family counts and range assignments. Where target-year counts are
+insufficient, the backend records the source years for the proxy composition
+and still uses target-year ratings. PHEV35 and BEV300 identify model range
+groups whose members can have different rated ranges.
 
 ![PHEV35 car composition matched to NRCan consumption](../assets/figures/ldv-eff-2-phev-35-miles.svg)
 
@@ -57,9 +62,8 @@ descriptions support the representative cohort and how their count-weighted
 estimate differs from the catalogue median. It does not establish full-market
 or surviving-fleet coverage of incentive records.*
 
-Asterisks mark ratings after the 2023 production projection anchor. These later
-catalogue and composition observations provide a diagnostic comparison. Production
-uses its 2023 anchor and ATB relative changes for 2024 onward.
+The post-2023 observations provide a diagnostic comparison. Production uses
+its 2023 anchor and ATB relative changes for 2024 onward.
 
 !!! note "Assumption: composition counts proxy travel weights"
     Family, size-class, annual-cohort and range weights have different meanings.
@@ -165,7 +169,60 @@ proxy and any incomplete cohort coverage remain in the audit. Truck weight,
 vocation and haul aggregation shape the ATB ratios rather than creating observed
 Canadian truck-vintage consumption.
 
-### Projection years and range variants
+Efficiency trajectories and PHEV blends use the selected source composition
+weights. The stock-weighted diesel anchor also supplies the target for the
+[optional fit of truck cost weights](technology.md#optional-truck-weight-calibration).
+The separate [CEUD energy calibration](#optional-ceud-energy-calibration) can fit
+fleet gasoline/diesel totals in PJ after efficiency and activity have been prepared.
+
+### Truck consumption and freight payload {#ldv-eff-8-medium-trucks-incumbents-mj-vkm}
+
+The truck figures report energy per vehicle-km. To compare freight service,
+CANOE divides the operating payload in tonnes by that consumption to get
+tonne-km per MJ.
+
+!!! warning "Medium trucks need a payload adjustment"
+    NRCan CEUD groups Classes 2b–7 into one medium-truck class. The fetched
+    data give fuel-specific consumption but leave weight-class mix and
+    payload by fuel unresolved. U.S. truck survey data indicate that
+    gasoline trucks travel disproportionately in lighter weight classes.
+    A lower energy rate per vehicle-km can therefore overstate gasoline's
+    freight efficiency if both fuels are assigned the same load.
+
+    In every configured region, the default build assigns existing and new
+    gasoline medium trucks 80% of the class-default design payload for
+    annual service capacity. The same ratio scales the CEUD-derived
+    operating load used for service efficiency and maintenance per tonne-km.
+    Each build refits the shared medium-truck utilization factor separately
+    in each region to meet its base-year freight target.
+    [Payload evidence](../assumptions.md#medium_truck_gasoline_payload) ·
+    [Base-year activity calibration](activity.md#stock-distance-and-service)
+
+For the same Ontario stock and 11.17 billion tonne-km annual target, applying
+the gasoline-specific C2A raises fitted class utilization from 1.63% to 1.76%.
+Gasoline service capacity per vehicle at that fitted utilization falls by
+13.4%. [Truck calibration notebook](../insights/mhdv_weight_calibration.py)
+
+![Medium-truck gasoline and diesel fleet-year and vintage consumption in Ontario](../assets/figures/ldv-eff-8-medium-trucks-incumbents-mj-vkm.svg)
+
+*Figure ldv-eff-8-medium-trucks-incumbents-mj-vkm. In this Ontario example,
+gasoline uses less energy per vehicle-km across the plotted years and vintages.
+In 2023, CEUD reports 18.85 L/100 km for gasoline and 18.48 for diesel.
+Fuel-specific heating values give 6.33 and 7.13 MJ/vehicle-km, respectively.
+Dotted lines show fleet-year rates. Diamonds on solid lines mark prepared
+vintages. Dashed lines connect the stock-weighted anchors (triangles) to the
+first new vintages using the diesel ATB improvement index for both fuels.
+The grey rule marks the base year.
+[Ontario CEUD transportation tables](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive/trends_tran_on.cfm)*
+
+![Heavy-truck diesel consumption before load harmonization](../assets/figures/ldv-eff-6-heavy-trucks-diesel-mj-vkm.svg)
+
+*Figure ldv-eff-6-heavy-trucks-diesel-mj-vkm. This recorded example uses the
+earlier two-band haul grouping to show the bridge from CEUD fleet-year proxies
+through a stock-weighted cohort anchor to the relative ATB projection. See the
+[current three-vocation comparison](technology.md#optional-truck-weight-calibration).*
+
+## Projection years and range variants
 
 On the standard five-year grid, new road vintage 2025 uses the 2030 projection
 in prospective mode. The legacy opening-period route weights supported 2021–2025
@@ -195,25 +252,6 @@ validation of future performance.*
 the energy-equivalent consumption and range representations before the final
 payload/occupancy division. The PHEV distance utility factor is applied to its
 physical components before service efficiency is calculated.*
-
-### Ontario medium-truck gasoline and diesel {#ldv-eff-8-medium-trucks-incumbents-mj-vkm}
-
-![Ontario medium-truck gasoline and diesel consumption through historical and projected vintages](../assets/figures/ldv-eff-8-medium-trucks-incumbents-mj-vkm.svg)
-
-*Figure ldv-eff-8-medium-trucks-incumbents-mj-vkm. Ontario's gasoline medium
-trucks use less energy per vehicle-km in every plotted fleet year (2000–2023)
-and prepared vintage (evaluated through 2050). The 2023 NRCan CEUD fleet averages
-are 6.33 MJ/vehicle-km for gasoline and 7.13 for diesel. Solid lines show the
-fleet-year proxies. Dashed lines connect each fuel's stock-weighted anchor
-(a circle) to its new-vintage estimates using the same relative ATB diesel
-improvement. Diamonds mark the consumption underlying the prepared vintages.*
-
-![Heavy-truck diesel consumption before load harmonization](../assets/figures/ldv-eff-6-heavy-trucks-diesel-mj-vkm.svg)
-
-*Figure ldv-eff-6-heavy-trucks-diesel-mj-vkm. Historical diesel consumption
-uses CEUD fleet-year proxies; future vintages use the observed-cohort anchor and
-relative ATB improvement. It is a production estimate in MJ/vehicle-km, not a
-measurement of consumption by truck vintage.*
 
 ## PHEVs need component accounting
 
@@ -259,11 +297,11 @@ $$c=f(c_{CD,e}+c_{CD,f})+(1-f)c_{CS,f}.$$
     medium-truck remainder of 0.095833 PJ is retained as unresolved coverage.
 
 For class $\boldsymbol{c}$ and technology–vintage cohort $\boldsymbol{v}$, reference physical stock $\boldsymbol{N_{cv}}$,
-C2A $\boldsymbol{a_c}$, utilization $\boldsymbol{u_c}$,
+C2A $\boldsymbol{a_{cv}}$, utilization $\boldsymbol{u_c}$,
 uncalibrated efficiency $\boldsymbol{\eta^0_{cv}}$ and the emitted liquid-energy fraction
 $\boldsymbol{\lambda_{cv}}$, predicted comparable energy in PJ is
 
-$$E^0_c=\sum_v\frac{N_{cv}a_cu_c}{\eta^0_{cv}}\lambda_{cv},\qquad
+$$E^0_c=\sum_v\frac{N_{cv}a_{cv}u_c}{\eta^0_{cv}}\lambda_{cv},\qquad
 g_c=\frac{E^{CEUD,liquid}_c}{E^0_c},\qquad \eta^1_{cv}=\frac{\eta^0_{cv}}{g_c}.$$
 
 $\boldsymbol{N}$ is thousand surviving vehicles; $\boldsymbol{a}$ is billion service-km per thousand
@@ -294,14 +332,17 @@ fraction. All quantities use the same reference-year physical fleet and region.
 *Figure ceud-cal-1. Unadjusted and calibrated liquid energy share the left axis
 with the CEUD target. The striped target extension retains excluded propane and
 natural gas; unresolved coverage remains in the diagnostic audit. Markers on the right axis
-show the class consumption multipliers. Fitted closure establishes arithmetic
+show the class consumption multipliers. This figure, the following table and
+the heatmaps capture the earlier shared medium-truck payload and two-band
+heavy-truck haul grouping.
+Fitted closure establishes arithmetic
 consistency under the same fleet and activity, not independent validation of
 consumption or the cause of the original mismatch.*
 
 <div class="keep-together" markdown="1">
 
-For the recorded Ontario 2025 fleet, with utilization matched to the backend's
-projected 2025 demand, the fitted factors are:
+For this recorded Ontario 2025 fleet, with utilization matched to projected
+2025 demand, the fitted factors are:
 
 | Class | Unadjusted comparable energy (PJ) | [*NRCan CEUD*](https://oee.nrcan.gc.ca/corporate/statistics/neud/dpa/menus/trends/comprehensive_tables/list.cfm) gasoline/diesel target (PJ) | Consumption multiplier |
 | --- | ---: | ---: | ---: |

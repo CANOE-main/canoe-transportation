@@ -2,11 +2,13 @@
 
 import logging
 from math import isclose, isfinite
+from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
+from utils import ConfigBundle, load_harmonization_rules, resolve_input_path
 from validation.config_models import ScenarioPeriods
 
 LOGGER = logging.getLogger(__name__)
@@ -19,7 +21,7 @@ def reconcile_road_capacity_to_activity(
     road_classes: set[str],
     activity_units: Mapping[str, str],
 ) -> pd.DataFrame:
-    """Expand reviewed road category values through template-owned technologies."""
+    """Apply exact powertrain selectors before the reviewed class defaults."""
     required_manual = {"category", "sub_category", "units", "c2a", "notes"}
     required_technology = {"tech", "category"}
     if required_manual - set(manual) or required_technology - set(technology):
@@ -27,12 +29,12 @@ def reconcile_road_capacity_to_activity(
     selected = manual.loc[
         manual["category"].isin(road_classes), ["category", "sub_category", "units", "c2a", "notes"],
     ].copy()
+    labels = ["category", "sub_category", "units", "notes"]
     if (
-        set(selected["category"]) != road_classes
-        or selected.duplicated("category").any()
-        or not selected["sub_category"].eq("all").all()
-        or selected[["category", "units", "notes"]].isna().any().any()
-        or selected[["category", "units", "notes"]].astype(str).map(
+        set(selected.loc[selected.sub_category.eq("all"), "category"]) != road_classes
+        or selected.duplicated(["category", "sub_category"]).any()
+        or selected[labels].isna().any().any()
+        or selected[labels].astype(str).map(
             lambda value: not value.strip()
         ).any().any()
     ):
@@ -44,15 +46,56 @@ def reconcile_road_capacity_to_activity(
         expected_unit = str(activity_units[row.category]) + "/k units"
         if row.units != expected_unit:
             raise ValueError(f"Capacity-to-activity unit mismatch for {row.category}")
-    owners = technology.loc[technology["category"].isin(road_classes), ["tech", "category"]]
+    owners = technology.loc[technology["category"].isin(road_classes), ["tech", "category"]].copy()
     if (
         owners["tech"].isna().any()
         or owners["tech"].duplicated().any()
         or set(owners["category"]) != road_classes
     ):
         raise ValueError("Technology template does not uniquely cover road classes")
-    expanded = owners.merge(selected, on="category", validate="many_to_one")
+    defaults = selected.loc[selected.sub_category.eq("all")]
+    overrides = selected.loc[selected.sub_category.ne("all")]
+    if overrides.empty:
+        expanded = owners.merge(defaults, on="category", validate="many_to_one")
+    else:
+        if "sub_category" not in technology:
+            raise ValueError("C2A powertrain overrides require template subcategories")
+        selectors = ["category", "sub_category"]
+        owners["sub_category"] = technology["sub_category"]
+        matched = owners.merge(overrides, on=selectors, validate="many_to_one")
+        if len(matched[selectors].drop_duplicates()) != len(overrides):
+            raise ValueError("Unmatched road capacity-to-activity powertrain selector")
+        fallback = owners.loc[~owners.tech.isin(matched.tech)].drop(columns="sub_category")
+        expanded = pd.concat([matched, fallback.merge(defaults, on="category", validate="many_to_one")])
     return expanded.sort_values("tech", kind="stable").reset_index(drop=True)
+
+
+def load_road_capacity_to_activity(
+    bundle: ConfigBundle, *, technology: pd.DataFrame | None = None,
+) -> tuple[Path, pd.DataFrame, dict[str, float]]:
+    """Resolve C2A rows and the class defaults used by aggregate historical audits."""
+    rules = load_harmonization_rules(bundle, "road_utilization")
+    activity = load_harmonization_rules(bundle, "road_stocks_and_demands")["demand"]["activity_series"]
+    path = resolve_input_path(bundle, "manual", rules["manual_file"])
+    manual = pd.read_csv(path, usecols=["category", "sub_category", "units", "c2a", "notes"])
+    if technology is None:
+        technology = pd.read_csv(resolve_input_path(bundle, "template", "technology.csv"))
+    expanded = reconcile_road_capacity_to_activity(
+        manual, technology, road_classes=set(activity),
+        activity_units={category: spec["units"] for category, spec in activity.items()},
+    )
+    defaults = manual.loc[manual.category.isin(activity) & manual.sub_category.eq("all")]
+    return path, expanded, defaults.set_index("category").c2a.astype(float).to_dict()
+
+
+def road_payload_ratios(bundle: ConfigBundle) -> tuple[Path, dict[tuple[str, str], float]]:
+    """Relative load implied by C2A overrides at common annual hours and speed."""
+    path, expanded, defaults = load_road_capacity_to_activity(bundle)
+    overrides = expanded.loc[expanded.sub_category.ne("all")].drop_duplicates(["category", "sub_category"])
+    return path, {
+        (row.category, row.sub_category): row.c2a / defaults[row.category]
+        for row in overrides.itertuples(index=False)
+    }
 
 
 def derive_road_annual_utilization(
